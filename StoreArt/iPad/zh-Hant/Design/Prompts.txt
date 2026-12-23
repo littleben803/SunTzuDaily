@@ -1,0 +1,48 @@
+孫子兵法日曆 · 13 吋 iPad Pro · 繁體中文（台灣）
+
+以簡中定稿為構圖參考，保留橫向裸機、長邊中央前置鏡頭、橫向 Dock 與四欄年度冊，不加磁吸筆或其他配件。沿用 iPhone 繁中版的題字，副標題及朱印採用宋體 TC 粗體。五枚朱印依序為日曆、今日、漫畫、桌布、年冊。鎖定畫面為 2027 年 8 月 29 日星期日，年度冊收錄 2027 年 8 月 1 日至 4 日。
+
+01-主畫面小工具.png ｜ 孫子兵法 ｜ 主畫面小工具，抬眼讀一策
+02-今日卡片.png ｜ 每日一策 ｜ 翻開今日卡片，看古人如何破局
+03-原創漫畫解讀.png ｜ 畫中有計 ｜ 原創漫畫解讀，空城何以退敵？
+04-桌布.png ｜ 掌上山河 ｜ 水墨桌布，點亮鎖定畫面
+05-年度冊.png ｜ 四季成卷 ｜ 翻開年度冊，重溫每一策
+
+ImageGen · Localization prompts
+Use the corresponding approved iPad Simplified Chinese foregrounds as references. See StoreArt/iPad/zh-Hans/PNG for the matching finished panels and StoreArt/iPad/zh-Hans/Design/Prompts.txt for the original hardware and illustration prompts. All UI is illustrated for this campaign.
+
+Place the panorama across the full 10320 × 2752 canvas once. Preserve the uninterrupted cavalry at the bottom. Position the foregrounds at (1054,1570), (1042,1510), (1032,1500), (1050,1530) and (1032,1530) relative to each panel. Fit them proportionally within 1780 × 1550, 1825 × 1510, 1880 × 1520, 1810 × 1560 and 1890 × 1580 pixels. Rotations in order are −5.62°, +2.69°, 0°, −2.64° and 0°, clockwise positive. Export five consecutive 2064 × 2752 opaque 8-bit sRGB PNGs from left to right.
+
+Shared landscape
+Use case: ads-marketing. Image 1 is a visual reference for the approved look of the Sun Tzu calendar campaign. Design a NEW, much WIDER Chinese handscroll with the same sky, ink textures, blue green mountains, gold and miniature cavalry at the bottom. Output an extreme WIDE PANORAMA aspect 3.52:1, width 3.52 times height, maximum fine detail. Entire uninterrupted single painting, no framing or text. Recompose, keep all proportions natural. Top 30 percent blank luminous warm creamy ivory xuan silk sky with exceedingly delicate wispy gold linework clouds. A vermilion round sun at the far LEFT at 3% width, 32% height. An extended chain of mountains emerges from swirling white mist starting at 38% height. Distant watchtowers, Great Wall, red waving banners, flying tiny black wild geese, dark pine trees, grand blue-green mineral paint and ink cliffs soaring from the mists along the length, pale gold veins of rock highlighted with fine metallic accents. The very bottom 11 percent has an unbroken procession of many tiny silhouettes of ancient galloping Chinese cavalry on horseback, vermilion streaming banners, all travelling right along a single dark ridge line against glowing pale mist. Balance the whole composition for drama and rhythm across five equally interesting sections with NO divisions or seams, crisp fine ink work, pale softly glowing clouds, preserve the richness, elegance and refined detail of the reference. Absolutely no human close ups, no devices, no typography, no seals, no borders.
+
+Brush lettering
+Use case: text-localization. Image 1 is a sheet of five brush calligraphy titles on a clean white background. Render a matching sheet in TRADITIONAL CHINESE (Taiwan), black sumi brush ink on solid pure white with expressive calligraphy and natural dry brush strokes like the original. Correct traditional forms with legible strokes. Keep exact same 2:3 canvas, five rows of four characters each, clearly separated with white even spacing, no cropping, no seals or other marks. The FIVE ROWS MUST read, from top to bottom:
+孫子兵法
+每日一策
+畫中有計
+掌上山河
+四季成卷
+Only rows one and three change. The first character is 孫 (子 on left, 系 on right), third line starts with 畫 (traditional, not 画), last character of line three is 計 (言 on left, 十 on right). Traditional calligraphy, not simplified Chinese. No additional text.
+
+01-主畫面小工具.png
+Use case: text-localization. Image 1 is the approved transparent iPad advertising cutout. Reproduce it EXACTLY with only the requested lettering translated. Retain the original artwork and level of rich detail, sharp and precise typography, natural anatomy, colors, edges, layout, object dimensions, positions and framing. Preserve the exact front-facing bare landscape 13 inch iPad Pro with rectangular 1.307:1 outer proportions, tiny front camera embedded in black bezel centered on the long top edge, thin silver rim, no accessories, no stylus, NO APPLE PENCIL. Keep all of the pop-out illustration, no cropping. Output same landscape canvas, only the product on transparent alpha including transparent areas around protruding artwork. No background, no shadow outside, no headings, labels or additional text.
+Taiwan Traditional Chinese. Change only the black text below the large red 10. Two lines of bold traditional Chinese serif text, exactly “攻其無備，” then “出其不意。” without quotation marks. Double check 無 and 備. Preserve the galloping horse, red cape, spray of snow, 9:41, all seven top iPadOS icons and the bottom horizontal Dock with nine icons.
+
+02-今日卡片.png
+Use case: text-localization. Image 1 is the approved transparent iPad advertising cutout. Reproduce it EXACTLY with only the requested lettering translated. Retain the original artwork and level of rich detail, sharp and precise typography, natural anatomy, colors, edges, layout, object dimensions, positions and framing. Preserve the exact front-facing bare landscape 13 inch iPad Pro with rectangular 1.307:1 outer proportions, tiny front camera embedded in black bezel centered on the long top edge, thin silver rim, no accessories, no stylus, NO APPLE PENCIL. Keep all of the pop-out illustration, no cropping. Output same landscape canvas, only the product on transparent alpha including transparent areas around protruding artwork. No background, no shadow outside, no headings, labels or additional text.
+Taiwan Traditional Chinese. Only the character 谋 needs to become 謀, with full 言 on the left. Set these exact two lines of black text on the cream paper in bold printed traditional Chinese:
+上兵伐謀，其次伐交，
+其次伐兵，其下攻城。
+Keep the date 19 二月, bookmark, character holding the bamboo scroll, blue-green sleeve, falling golden leaves, and lower right paper curl.
+
+03-原創漫畫解讀.png
+Use case: text-localization. Image 1 is the approved transparent iPad advertising cutout. Reproduce it EXACTLY with only the requested lettering translated. Retain the original artwork and level of rich detail, sharp and precise typography, natural anatomy, colors, edges, layout, object dimensions, positions and framing. Preserve the exact front-facing bare landscape 13 inch iPad Pro with rectangular 1.307:1 outer proportions, tiny front camera embedded in black bezel centered on the long top edge, thin silver rim, no accessories, no stylus, NO APPLE PENCIL. Keep all of the pop-out illustration, no cropping. Output same landscape canvas, only the product on transparent alpha including transparent areas around protruding artwork. No background, no shadow outside, no headings, labels or additional text.
+Taiwan Traditional Chinese. Replace page title with “空城計” using full 言 in 計. Speech bubble on left reads “大開城門！” (traditional 開 and 門). Keep right burst “撤！”. No quote marks. Keep the diagonal gutter, calligraphy, speech balloons and every detail of the colorful comic illustration with billowing fabric outside the display. Preserve 9:41.
+
+04-桌布.png
+沿用簡中版鎖定畫面。日期「8月29日 星期日」與時間「9:41」在兩種語言中相同。保留原有白鶴、瀑布與山河。
+
+05-年度冊.png
+Use case: text-localization. Image 1 is the approved transparent iPad advertising cutout. Reproduce it EXACTLY with only the requested lettering translated. Retain the original artwork and level of rich detail, sharp and precise typography, natural anatomy, colors, edges, layout, object dimensions, positions and framing. Preserve the exact front-facing bare landscape 13 inch iPad Pro with rectangular 1.307:1 outer proportions, tiny front camera embedded in black bezel centered on the long top edge, thin silver rim, no accessories, no stylus, NO APPLE PENCIL. Keep all of the pop-out illustration, no cropping. Output same landscape canvas, only the product on transparent alpha including transparent areas around protruding artwork. No background, no shadow outside, no headings, labels or additional text.
+Traditional Chinese, Taiwan. Only change the last character of the title from 册 to the traditional character 冊 with many vertical strokes intersected by a long horizontal bar. Title EXACTLY “年度冊”. Keep the date “2027年 8月” in red on one line, the four cards 01 white horse, 02 adjusting armor, 03 general with bamboo scroll, 04 marching soldiers, 9:41, screen edges, and complete open book underneath. Do not omit any part or add more text.

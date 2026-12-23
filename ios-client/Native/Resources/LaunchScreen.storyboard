@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" colorMatched="YES" initialViewController="app-QT-vc1">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <deployment identifier="iOS"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="app-sc-001">
+            <objects>
+                <viewController id="app-QT-vc1" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" id="app-bg-001">
+                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="OpeningVerse" translatesAutoresizingMaskIntoConstraints="NO" id="app-QT-001">
+                                <rect key="frame" x="42.5" y="243" width="308" height="339"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" relation="lessThanOrEqual" constant="450" id="max-qt-001"/>
+                                    <constraint firstAttribute="height" secondItem="app-QT-001" secondAttribute="width" multiplier="11:10" id="asp-qt-001"/>
+                                </constraints>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="OpeningSignature" translatesAutoresizingMaskIntoConstraints="NO" id="app-SG-001">
+                                <rect key="frame" x="73" y="735.5" width="247" height="37"/>
+                                <constraints>
+                                    <constraint firstAttribute="height" secondItem="app-SG-001" secondAttribute="width" multiplier="3:20" id="asp-sg-001"/>
+                                </constraints>
+                            </imageView>
+                        </subviews>
+                        <color key="backgroundColor" red="0.9921568627" green="0.9607843137" blue="0.9176470588" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                        <constraints>
+                            <constraint firstItem="app-QT-001" firstAttribute="centerX" secondItem="app-bg-001" secondAttribute="centerX" id="ctr-qt-001"/>
+                            <constraint firstItem="app-QT-001" firstAttribute="centerY" secondItem="app-bg-001" secondAttribute="centerY" multiplier="0.97" id="ctr-qt-002"/>
+                            <constraint firstItem="app-QT-001" firstAttribute="width" secondItem="app-bg-001" secondAttribute="width" multiplier="40:51" priority="999" id="fit-qt-001"/>
+                            <constraint firstItem="app-QT-001" firstAttribute="height" relation="lessThanOrEqual" secondItem="app-bg-001" secondAttribute="height" multiplier="0.44" id="fit-qt-002"/>
+                            <constraint firstItem="app-SG-001" firstAttribute="centerX" secondItem="app-bg-001" secondAttribute="centerX" id="ctr-sg-001"/>
+                            <constraint firstItem="app-SG-001" firstAttribute="centerY" secondItem="app-bg-001" secondAttribute="centerY" multiplier="1.77" id="ctr-sg-002"/>
+                            <constraint firstItem="app-SG-001" firstAttribute="width" secondItem="app-QT-001" secondAttribute="width" multiplier="4:5" id="fit-sg-001"/>
+                        </constraints>
+                    </view>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="app-fr-001" sceneMemberID="firstResponder"/>
+            </objects>
+        </scene>
+    </scenes>
+    <resources>
+        <image name="OpeningSignature" width="960" height="144"/>
+        <image name="OpeningVerse" width="1200" height="1320"/>
+    </resources>
+</document>

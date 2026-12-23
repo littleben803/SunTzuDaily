@@ -1,0 +1,45 @@
+孙子兵法日历 · App Store 标题和搜索结果 · 简体中文
+
+Title.png · 产品页标题 · 3840 × 1646
+核心区域 1646 × 661，左上角 (1097,493)。主组件宽度约占画宽 43%，三枚组件合计约占 70%。主标题和宣传语在组件外独立横排，采用朱红毛笔题字、金色竖线与深红宋体。保持中央大组件的日期、引文、金色出处和貂蝉面部清晰可见。
+组件外    桌面小组件    每日一计，抬眼即读
+组件内    26    兵强者，攻其将；
+                将智者，伐其情。
+                《三十六计·美人计》
+
+以 ios-client/Native/Resources/ 为参考图根目录。
+1. Brand.xcassets/WidgetBeautyStratagem.dataset/BeautyStratagem.avif（默认背景《红袖倾城》）
+2. DailyArtwork/StrategyPortraits/Q010-V.avif（左侧，1 月 10 日）
+3. DailyArtwork/StrategyPortraits/Q050-V.avif（右侧，2 月 19 日）
+文字源自 DailyArtwork/StrategyPortraits/index.json 中 Q361，12 月 26 日《三十六计·美人计》前两句。小组件及外景按宣传用途绘制。
+
+ImageGen 成品重建提示词
+Use case: ads-marketing. Rebuild the final approved Title.png, using the three app art references above. Landscape 21:9 Chinese App Store header. Keep the prominent size of the calendar widgets. Paint an elegant dawn sky with a pale warm sun and delicate clouds. Majestic layered blue-green and gold peaks, red pavilions under graceful pine boughs and distant waterfalls toward the two edges. Vivid billowing red silk with metallic gold glints and large peonies in both lower corners. The sky above the center card stays calm, light ivory and open for a single line of advertising copy. Full bleed, high-end hand-painted cinematic Chinese gouache and ink detail.
+Place three floating iOS widgets with delicate gold hairlines and natural shadows. Keep the main straight-on rounded horizontal widget at x=27.8–70.9%, y=41.8–83.2%. Preserve the original large scale. Two slightly tilted square widgets tucked behind, extending from x=15% to x=85% altogether. Left date 10 with horseman from Image 2. Right date 19 with the strategist from Image 3. Central widget: luxurious crimson silk, soft pale gold landscape and the portrait from Image 1 on the right, same smile and golden phoenix headpiece. Her topknot slightly breaks the gold edge at y=40%, no overlap with caption. Face centered near (61%,59%). On the left ivory area inside the central widget set ONLY the red italic 26 to the left of a two-line bold black Song inscription:
+兵强者，攻其将；
+将智者，伐其情。
+Just underneath the two black lines, the exact source “《三十六计·美人计》” in slightly smaller golden ochre lettering including both brackets and middle dot. Preserve this source in full. No slogans inside any widget. No other text in the scenery.
+
+独立题字与排版
+Create a single line of dark cinnabar Chinese calligraphy “桌面小组件” on pure white. Lively brush rhythm, confident broad strokes and tapering dry brush ends. Single horizontal line, five Simplified Chinese characters. No other text, seals or decorations.
+成品 3840 × 1646。题字以正片叠底置于天空 (1158,511)，墨迹宽 668、高 152。金色竖线从 (1877,535) 开始，宽 5、高 104，颜色 #C0832D。副标题「每日一计，抬眼即读」使用思源宋体 SC Bold，82 px，字距 4 px，#8D1911，以字形边界中心 (2310,587) 对齐。保持天空底色，不加色块。
+
+Search.png · 搜索结果 · 5244 × 2950 · 16:9 通用素材
+核心区域 1402 × 962，左上角 (1921,660)。中心黑色题字、红底白字全部保留在该区域内。左右人物、对白气泡、顶部城门及下方撤军延伸至区域外。
+原创漫画
+一口气看懂三十六计
+大开城门！ / 撤！
+
+参考图为项目《三十六计·空城计》的三格原画，位于 ios-client/Native/Resources/Brand.xcassets/StrategyComics/ 下。
+1. Comic-3632p217f01.dataset/3632p217f01.avif
+2. Comic-3632p219f03.dataset/3632p219f03.avif
+3. Comic-3632p220f05.dataset/3632p220f05.avif
+
+ImageGen 成品重建提示词
+Use case: ads-marketing. Paint a full-bleed landscape 16:9 App Store Universal Search illustration based on the above three panels of the Empty Fort stratagem. A brilliant hand-inked Chinese comic cover in Prussian blue, luminous vermilion, gold and ivory, with crisp woodcut hatching, sweeping robes, fine halftone, bold black diagonal panel edges, ivory gutters and a white dry-brush burst behind the title. Make the duel of wits readable even at thumbnail size.
+Top fifth of the page shows turquoise sky, streaks of clouds, a row of flying red flags along the wall, the gate wide open and two tiny sweepers. The huge middle panel shows a close-up of the smiling scholar, eyes closed, black beard, blue ridged hat and flowing ivory robes trimmed in gold and blue, on the left plucking a guqin. To the right the startled suspicious general in orange and gold armor and navy cape shouts with one hand lifted in alarm, four fingers and thumb. Faces at (30%,31%) and (75%,31%) facing each other. Clear white dialogue bubbles on opposite outer sides with a little breathing room. A dynamic diagonal bottom panel filling the lower third shows fleeing cavalry galloping into the distance, dust, flags, rocky foreground and blue mountain skyline. No other lettering, device, UI, watermark or framing.
+Place the compact bold black brush title centered at x=50%, y=35%, entirely within x=39–61%, y=25–44%. Beneath it, a single white hand-lettered tagline on a brilliant red dry-brush slash. Keep the white lettering strictly within x=38–62%, y=47–53%. Leave generous ivory space above the black title.
+Exact Simplified Chinese: black brush headline line 1 “原创”, line 2 “漫画”, white single-line slogan “一口气看懂三十六计”. Black dialogue on white oval at left “大开城门！” and white jagged burst at right “撤！”
+
+输出为不透明 8 位 sRGB PNG，等比缩放至覆盖画布，居中对齐并按安全区复核。
+https://developer.apple.com/help/app-store-connect/reference/app-information/creative-assets-specifications/

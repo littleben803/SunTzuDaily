@@ -60,3 +60,47 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
+
+# Local Xcode build products and caches
+.DS_Store
+DerivedData/
+build/
+*.xcresult
+*.xcactivitylog
+*.xcarchive/
+.swiftpm/
+__pycache__/
+
+# Local service configuration, credentials and signing assets
+GoogleService-Info.plist
+*.mobileprovision
+*.provisionprofile
+*.p12
+*.p8
+*.cer
+*.pem
+*.key
+.env
+.env.*
+
+# Unbundled models, frameworks and artwork masters
+*.xcframework/
+*.mlmodel
+*.mlmodelc/
+*.mlpackage/
+*.onnx
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.psd
+*.tif
+*.tiff
+
+# Local artwork archives, original masters and retired placeholders.
+# Keep the shipping AVIF files and dataset metadata visible to Git.
+/.asset-backups/
+/ios-client/Native/Resources/DailyArtwork/StrategyPortraits/*.png
+/ios-client/Native/Resources/Brand.xcassets/StrategyComics/Comic-*.dataset/*.jpg
+/ios-client/Native/Resources/DailyArtwork/illustrations/*.jpg
+/ios-client/Native/Resources/DailyArtwork/portraits/*.jpg

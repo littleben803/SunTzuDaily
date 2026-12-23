@@ -1,0 +1,621 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		000000000000000000000023 /* Native/App/SunTzuDailyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000006 /* Native/App/SunTzuDailyApp.swift */; };
+		000000000000000000000024 /* Native/App/StartupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000007 /* Native/App/StartupView.swift */; };
+		000000000000000000000025 /* Native/Shared/SunTzuTypography.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000008 /* Native/Shared/SunTzuTypography.swift */; };
+		000000000000000000000026 /* Native/Resources/Theme/fonts/SourceHanSerifSC-Bold.otf in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000A /* Native/Resources/Theme/fonts/SourceHanSerifSC-Bold.otf */; };
+		000000000000000000000029 /* Native/Resources/Theme/fonts/SourceSerif4.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000D /* Native/Resources/Theme/fonts/SourceSerif4.ttf */; };
+		00000000000000000000002A /* Native/Resources/Theme/fonts/LibreBodoni.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000E /* Native/Resources/Theme/fonts/LibreBodoni.ttf */; };
+		00000000000000000000002B /* Native/Resources/Theme/licenses/SourceHanSerif-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000F /* Native/Resources/Theme/licenses/SourceHanSerif-OFL.txt */; };
+		00000000000000000000002C /* Native/Resources/Theme/licenses/SourceSerif4-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000010 /* Native/Resources/Theme/licenses/SourceSerif4-OFL.txt */; };
+		00000000000000000000002D /* Native/Resources/Theme/licenses/LibreBodoni-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000011 /* Native/Resources/Theme/licenses/LibreBodoni-OFL.txt */; };
+		00000000000000000000002E /* SunTzuDailyCore in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000000000022 /* SunTzuDailyCore */; };
+		000000000000000000000032 /* SunTzuDailyWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 000000000000000000000017 /* SunTzuDailyWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		00000000000000000000003A /* Native/Shared/SunTzuTypography.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000008 /* Native/Shared/SunTzuTypography.swift */; };
+		00000000000000000000003B /* Native/Widget/SunTzuDailyWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000009 /* Native/Widget/SunTzuDailyWidgets.swift */; };
+		000000000000000000000044 /* SunTzuDailyCore in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000000000039 /* SunTzuDailyCore */; };
+		000000000000000000000075 /* Native/App/RootTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000071 /* Native/App/RootTabView.swift */; };
+		000000000000000000000076 /* Native/App/TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000072 /* Native/App/TodayView.swift */; };
+		000000000000000000000078 /* Native/Resources/Theme/Icons.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000074 /* Native/Resources/Theme/Icons.xcassets */; };
+		000000000000000000000082 /* Native/App/AppSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000081 /* Native/App/AppSettingsView.swift */; };
+		000000000000000000000085 /* Native/App/iOSShareAndWallpaperExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000084 /* Native/App/iOSShareAndWallpaperExport.swift */; };
+		000000000000000000000091 /* Native/Resources/Legal in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000090 /* Native/Resources/Legal */; };
+		000000000000000000000098 /* Native/Resources/DailyArtwork in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000097 /* Native/Resources/DailyArtwork */; };
+		00000000000000000000009C /* Native/App/DailyArtworkCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000009B /* Native/App/DailyArtworkCatalog.swift */; };
+		0000000000000000000000A0 /* Native/App/ArtworkWallpaperCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000009F /* Native/App/ArtworkWallpaperCanvas.swift */; };
+		0000000000000000000000A2 /* Native/Shared/DailyArtworkLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000A1 /* Native/Shared/DailyArtworkLibrary.swift */; };
+		0000000000000000000000A3 /* Native/Shared/DailyArtworkLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000A1 /* Native/Shared/DailyArtworkLibrary.swift */; };
+		0000000000000000000000A5 /* Native/Shared/ArtworkWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000A4 /* Native/Shared/ArtworkWidgetView.swift */; };
+		0000000000000000000000A6 /* Native/Shared/ArtworkWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000A4 /* Native/Shared/ArtworkWidgetView.swift */; };
+		0000000000000000000000AB /* Native/Resources/Brand.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000AA /* Native/Resources/Brand.xcassets */; };
+		0000000000000000000000AF /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000AE /* InfoPlist.strings */; };
+		0000000000000000000000B3 /* Native/App/OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000B2 /* Native/App/OnboardingView.swift */; };
+		0000000000000000000000C4 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000C3 /* InfoPlist.strings */; };
+		FA0000000000000000000004 /* Native/App/CalendarEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000003 /* Native/App/CalendarEvents.swift */; };
+		FA0000000000000000000006 /* Native/Resources/LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000005 /* Native/Resources/LaunchScreen.storyboard */; };
+		FA0000000000000000000104 /* OpeningVerse.png in Resources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000101 /* OpeningVerse.png */; };
+		FA0000000000000000000204 /* OpeningSignature.png in Resources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000201 /* OpeningSignature.png */; };
+		FB0000000000000000000003 /* FirebaseAnalyticsCore in Frameworks */ = {isa = PBXBuildFile; productRef = FB0000000000000000000002 /* FirebaseAnalyticsCore */; };
+		FB0000000000000000000005 /* Native/Configuration/GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = FB0000000000000000000004 /* Native/Configuration/GoogleService-Info.plist */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		00000000000000000000002F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 000000000000000000000016;
+			remoteInfo = "SunTzuDailyWidget-iOS";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		000000000000000000000031 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				000000000000000000000032 /* SunTzuDailyWidget.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		000000000000000000000006 /* Native/App/SunTzuDailyApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/App/SunTzuDailyApp.swift; sourceTree = SOURCE_ROOT; };
+		000000000000000000000007 /* Native/App/StartupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/App/StartupView.swift; sourceTree = SOURCE_ROOT; };
+		000000000000000000000008 /* Native/Shared/SunTzuTypography.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/Shared/SunTzuTypography.swift; sourceTree = SOURCE_ROOT; };
+		000000000000000000000009 /* Native/Widget/SunTzuDailyWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/Widget/SunTzuDailyWidgets.swift; sourceTree = SOURCE_ROOT; };
+		00000000000000000000000A /* Native/Resources/Theme/fonts/SourceHanSerifSC-Bold.otf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Native/Resources/Theme/fonts/SourceHanSerifSC-Bold.otf"; sourceTree = SOURCE_ROOT; };
+		00000000000000000000000D /* Native/Resources/Theme/fonts/SourceSerif4.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Native/Resources/Theme/fonts/SourceSerif4.ttf; sourceTree = SOURCE_ROOT; };
+		00000000000000000000000E /* Native/Resources/Theme/fonts/LibreBodoni.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Native/Resources/Theme/fonts/LibreBodoni.ttf; sourceTree = SOURCE_ROOT; };
+		00000000000000000000000F /* Native/Resources/Theme/licenses/SourceHanSerif-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Native/Resources/Theme/licenses/SourceHanSerif-OFL.txt"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000010 /* Native/Resources/Theme/licenses/SourceSerif4-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Native/Resources/Theme/licenses/SourceSerif4-OFL.txt"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000011 /* Native/Resources/Theme/licenses/LibreBodoni-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Native/Resources/Theme/licenses/LibreBodoni-OFL.txt"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000012 /* Native/Configuration/App-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Native/Configuration/App-Info.plist"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000013 /* Native/Configuration/Widget-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Native/Configuration/Widget-Info.plist"; sourceTree = SOURCE_ROOT; };
+		000000000000000000000015 /* SunTzuDaily.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SunTzuDaily.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000017 /* SunTzuDailyWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SunTzuDailyWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000071 /* Native/App/RootTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/App/RootTabView.swift; sourceTree = SOURCE_ROOT; };
+		000000000000000000000072 /* Native/App/TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/App/TodayView.swift; sourceTree = SOURCE_ROOT; };
+		000000000000000000000074 /* Native/Resources/Theme/Icons.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Native/Resources/Theme/Icons.xcassets; sourceTree = SOURCE_ROOT; };
+		000000000000000000000080 /* Native/Configuration/Shared.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Native/Configuration/Shared.entitlements; sourceTree = SOURCE_ROOT; };
+		000000000000000000000081 /* Native/App/AppSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/App/AppSettingsView.swift; sourceTree = SOURCE_ROOT; };
+		000000000000000000000084 /* Native/App/iOSShareAndWallpaperExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/App/iOSShareAndWallpaperExport.swift; sourceTree = SOURCE_ROOT; };
+		000000000000000000000090 /* Native/Resources/Legal */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Native/Resources/Legal; sourceTree = SOURCE_ROOT; };
+		000000000000000000000097 /* Native/Resources/DailyArtwork */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Native/Resources/DailyArtwork; sourceTree = SOURCE_ROOT; };
+		00000000000000000000009B /* Native/App/DailyArtworkCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/App/DailyArtworkCatalog.swift; sourceTree = SOURCE_ROOT; };
+		00000000000000000000009F /* Native/App/ArtworkWallpaperCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/App/ArtworkWallpaperCanvas.swift; sourceTree = SOURCE_ROOT; };
+		0000000000000000000000A1 /* Native/Shared/DailyArtworkLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/Shared/DailyArtworkLibrary.swift; sourceTree = SOURCE_ROOT; };
+		0000000000000000000000A4 /* Native/Shared/ArtworkWidgetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/Shared/ArtworkWidgetView.swift; sourceTree = SOURCE_ROOT; };
+		0000000000000000000000AA /* Native/Resources/Brand.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Native/Resources/Brand.xcassets; sourceTree = SOURCE_ROOT; };
+		0000000000000000000000AC /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = Native/Resources/en.lproj/InfoPlist.strings; sourceTree = SOURCE_ROOT; };
+		0000000000000000000000AD /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "Native/Resources/zh-Hans.lproj/InfoPlist.strings"; sourceTree = SOURCE_ROOT; };
+		0000000000000000000000B2 /* Native/App/OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/App/OnboardingView.swift; sourceTree = SOURCE_ROOT; };
+		0000000000000000000000C1 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = Native/Widget/en.lproj/InfoPlist.strings; sourceTree = SOURCE_ROOT; };
+		0000000000000000000000C2 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "Native/Widget/zh-Hans.lproj/InfoPlist.strings"; sourceTree = SOURCE_ROOT; };
+		FA0000000000000000000003 /* Native/App/CalendarEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Native/App/CalendarEvents.swift; sourceTree = SOURCE_ROOT; };
+		FA0000000000000000000005 /* Native/Resources/LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = Native/Resources/LaunchScreen.storyboard; sourceTree = SOURCE_ROOT; };
+		FA0000000000000000000102 /* en */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = en; path = Native/Resources/en.lproj/OpeningVerse.png; sourceTree = SOURCE_ROOT; };
+		FA0000000000000000000103 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "zh-Hans"; path = "Native/Resources/zh-Hans.lproj/OpeningVerse.png"; sourceTree = SOURCE_ROOT; };
+		FA0000000000000000000105 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "zh-Hant"; path = "Native/Resources/zh-Hant.lproj/OpeningVerse.png"; sourceTree = SOURCE_ROOT; };
+		FA0000000000000000000202 /* en */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = en; path = Native/Resources/en.lproj/OpeningSignature.png; sourceTree = SOURCE_ROOT; };
+		FA0000000000000000000203 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "zh-Hans"; path = "Native/Resources/zh-Hans.lproj/OpeningSignature.png"; sourceTree = SOURCE_ROOT; };
+		FA0000000000000000000205 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "zh-Hant"; path = "Native/Resources/zh-Hant.lproj/OpeningSignature.png"; sourceTree = SOURCE_ROOT; };
+		FA0000000000000000000301 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "Native/Widget/zh-Hant.lproj/InfoPlist.strings"; sourceTree = SOURCE_ROOT; };
+		FA0000000000000000000302 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "Native/Resources/zh-Hant.lproj/InfoPlist.strings"; sourceTree = SOURCE_ROOT; };
+		FB0000000000000000000004 /* Native/Configuration/GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Native/Configuration/GoogleService-Info.plist"; sourceTree = SOURCE_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		000000000000000000000021 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				00000000000000000000002E /* SunTzuDailyCore in Frameworks */,
+				FB0000000000000000000003 /* FirebaseAnalyticsCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000038 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				000000000000000000000044 /* SunTzuDailyCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		000000000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000004 /* SourcesAndResources */,
+				000000000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		000000000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000015 /* SunTzuDaily.app */,
+				000000000000000000000017 /* SunTzuDailyWidget.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		000000000000000000000004 /* SourcesAndResources */ = {
+			isa = PBXGroup;
+			children = (
+				FA0000000000000000000005 /* Native/Resources/LaunchScreen.storyboard */,
+				FA0000000000000000000201 /* OpeningSignature.png */,
+				FA0000000000000000000101 /* OpeningVerse.png */,
+				0000000000000000000000B2 /* Native/App/OnboardingView.swift */,
+				FA0000000000000000000003 /* Native/App/CalendarEvents.swift */,
+				FB0000000000000000000004 /* Native/Configuration/GoogleService-Info.plist */,
+				0000000000000000000000AA /* Native/Resources/Brand.xcassets */,
+				0000000000000000000000AE /* InfoPlist.strings */,
+				0000000000000000000000C3 /* InfoPlist.strings */,
+				0000000000000000000000A1 /* Native/Shared/DailyArtworkLibrary.swift */,
+				0000000000000000000000A4 /* Native/Shared/ArtworkWidgetView.swift */,
+				00000000000000000000009F /* Native/App/ArtworkWallpaperCanvas.swift */,
+				000000000000000000000097 /* Native/Resources/DailyArtwork */,
+				00000000000000000000009B /* Native/App/DailyArtworkCatalog.swift */,
+				000000000000000000000090 /* Native/Resources/Legal */,
+				000000000000000000000006 /* Native/App/SunTzuDailyApp.swift */,
+				000000000000000000000007 /* Native/App/StartupView.swift */,
+				000000000000000000000071 /* Native/App/RootTabView.swift */,
+				000000000000000000000072 /* Native/App/TodayView.swift */,
+				000000000000000000000081 /* Native/App/AppSettingsView.swift */,
+				000000000000000000000084 /* Native/App/iOSShareAndWallpaperExport.swift */,
+				000000000000000000000008 /* Native/Shared/SunTzuTypography.swift */,
+				000000000000000000000009 /* Native/Widget/SunTzuDailyWidgets.swift */,
+				000000000000000000000074 /* Native/Resources/Theme/Icons.xcassets */,
+				00000000000000000000000A /* Native/Resources/Theme/fonts/SourceHanSerifSC-Bold.otf */,
+				00000000000000000000000D /* Native/Resources/Theme/fonts/SourceSerif4.ttf */,
+				00000000000000000000000E /* Native/Resources/Theme/fonts/LibreBodoni.ttf */,
+				00000000000000000000000F /* Native/Resources/Theme/licenses/SourceHanSerif-OFL.txt */,
+				000000000000000000000010 /* Native/Resources/Theme/licenses/SourceSerif4-OFL.txt */,
+				000000000000000000000011 /* Native/Resources/Theme/licenses/LibreBodoni-OFL.txt */,
+				000000000000000000000012 /* Native/Configuration/App-Info.plist */,
+				000000000000000000000013 /* Native/Configuration/Widget-Info.plist */,
+				000000000000000000000080 /* Native/Configuration/Shared.entitlements */,
+			);
+			name = SourcesAndResources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		000000000000000000000014 /* SunTzuDaily-iOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000033 /* Build configuration list for PBXNativeTarget "SunTzuDaily-iOS" */;
+			buildPhases = (
+				00000000000000000000001F /* Sources */,
+				000000000000000000000021 /* Frameworks */,
+				000000000000000000000020 /* Resources */,
+				000000000000000000000031 /* Embed App Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				000000000000000000000030 /* PBXTargetDependency */,
+			);
+			name = "SunTzuDaily-iOS";
+			packageProductDependencies = (
+				000000000000000000000022 /* SunTzuDailyCore */,
+				FB0000000000000000000002 /* FirebaseAnalyticsCore */,
+			);
+			productName = SunTzuDaily;
+			productReference = 000000000000000000000015 /* SunTzuDaily.app */;
+			productType = "com.apple.product-type.application";
+		};
+		000000000000000000000016 /* SunTzuDailyWidget-iOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000045 /* Build configuration list for PBXNativeTarget "SunTzuDailyWidget-iOS" */;
+			buildPhases = (
+				000000000000000000000036 /* Sources */,
+				000000000000000000000038 /* Frameworks */,
+				0000000000000000000000C5 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "SunTzuDailyWidget-iOS";
+			packageProductDependencies = (
+				000000000000000000000039 /* SunTzuDailyCore */,
+			);
+			productName = SunTzuDailyWidget;
+			productReference = 000000000000000000000017 /* SunTzuDailyWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		000000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 2660;
+			};
+			buildConfigurationList = 00000000000000000000001C /* Build configuration list for PBXProject "SunTzuDaily" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				"zh-Hans",
+				"zh-Hant",
+				Base,
+			);
+			mainGroup = 000000000000000000000002;
+			packageReferences = (
+				000000000000000000000005 /* XCLocalSwiftPackageReference "Packages/SunTzuDailyCore" */,
+				FB0000000000000000000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+			);
+			productRefGroup = 000000000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				000000000000000000000014 /* SunTzuDaily-iOS */,
+				000000000000000000000016 /* SunTzuDailyWidget-iOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		000000000000000000000020 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FA0000000000000000000006 /* Native/Resources/LaunchScreen.storyboard in Resources */,
+				FB0000000000000000000005 /* Native/Configuration/GoogleService-Info.plist in Resources */,
+				FA0000000000000000000204 /* OpeningSignature.png in Resources */,
+				FA0000000000000000000104 /* OpeningVerse.png in Resources */,
+				0000000000000000000000AB /* Native/Resources/Brand.xcassets in Resources */,
+				0000000000000000000000AF /* InfoPlist.strings in Resources */,
+				000000000000000000000098 /* Native/Resources/DailyArtwork in Resources */,
+				000000000000000000000091 /* Native/Resources/Legal in Resources */,
+				000000000000000000000026 /* Native/Resources/Theme/fonts/SourceHanSerifSC-Bold.otf in Resources */,
+				000000000000000000000029 /* Native/Resources/Theme/fonts/SourceSerif4.ttf in Resources */,
+				00000000000000000000002A /* Native/Resources/Theme/fonts/LibreBodoni.ttf in Resources */,
+				00000000000000000000002B /* Native/Resources/Theme/licenses/SourceHanSerif-OFL.txt in Resources */,
+				00000000000000000000002C /* Native/Resources/Theme/licenses/SourceSerif4-OFL.txt in Resources */,
+				00000000000000000000002D /* Native/Resources/Theme/licenses/LibreBodoni-OFL.txt in Resources */,
+				000000000000000000000078 /* Native/Resources/Theme/Icons.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0000000000000000000000C5 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0000000000000000000000C4 /* InfoPlist.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		00000000000000000000001F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0000000000000000000000B3 /* Native/App/OnboardingView.swift in Sources */,
+				FA0000000000000000000004 /* Native/App/CalendarEvents.swift in Sources */,
+				0000000000000000000000A2 /* Native/Shared/DailyArtworkLibrary.swift in Sources */,
+				0000000000000000000000A5 /* Native/Shared/ArtworkWidgetView.swift in Sources */,
+				0000000000000000000000A0 /* Native/App/ArtworkWallpaperCanvas.swift in Sources */,
+				00000000000000000000009C /* Native/App/DailyArtworkCatalog.swift in Sources */,
+				000000000000000000000023 /* Native/App/SunTzuDailyApp.swift in Sources */,
+				000000000000000000000024 /* Native/App/StartupView.swift in Sources */,
+				000000000000000000000025 /* Native/Shared/SunTzuTypography.swift in Sources */,
+				000000000000000000000075 /* Native/App/RootTabView.swift in Sources */,
+				000000000000000000000076 /* Native/App/TodayView.swift in Sources */,
+				000000000000000000000082 /* Native/App/AppSettingsView.swift in Sources */,
+				000000000000000000000085 /* Native/App/iOSShareAndWallpaperExport.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000036 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0000000000000000000000A3 /* Native/Shared/DailyArtworkLibrary.swift in Sources */,
+				0000000000000000000000A6 /* Native/Shared/ArtworkWidgetView.swift in Sources */,
+				00000000000000000000003A /* Native/Shared/SunTzuTypography.swift in Sources */,
+				00000000000000000000003B /* Native/Widget/SunTzuDailyWidgets.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		000000000000000000000030 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 000000000000000000000016 /* SunTzuDailyWidget-iOS */;
+			targetProxy = 00000000000000000000002F /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		0000000000000000000000AE /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				0000000000000000000000AC /* en */,
+				0000000000000000000000AD /* zh-Hans */,
+				FA0000000000000000000302 /* zh-Hant */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+		0000000000000000000000C3 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				0000000000000000000000C1 /* en */,
+				0000000000000000000000C2 /* zh-Hans */,
+				FA0000000000000000000301 /* zh-Hant */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+		FA0000000000000000000101 /* OpeningVerse.png */ = {
+			isa = PBXVariantGroup;
+			children = (
+				FA0000000000000000000102 /* en */,
+				FA0000000000000000000103 /* zh-Hans */,
+				FA0000000000000000000105 /* zh-Hant */,
+			);
+			name = OpeningVerse.png;
+			sourceTree = "<group>";
+		};
+		FA0000000000000000000201 /* OpeningSignature.png */ = {
+			isa = PBXVariantGroup;
+			children = (
+				FA0000000000000000000202 /* en */,
+				FA0000000000000000000203 /* zh-Hans */,
+				FA0000000000000000000205 /* zh-Hant */,
+			);
+			name = OpeningSignature.png;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
+/* Begin XCBuildConfiguration section */
+		00000000000000000000001D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		00000000000000000000001E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		000000000000000000000034 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconChinese;
+				CODE_SIGN_ENTITLEMENTS = Native/Configuration/Shared.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = C2EN8G3ZSM;
+				EXCLUDED_SOURCE_FILE_NAMES = (
+					"$(inherited)",
+					"GoogleService-Info.plist",
+				);
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Native/Configuration/App-Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ideaboxapps.suntzudaily;
+				PRODUCT_NAME = SunTzuDaily;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		000000000000000000000035 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIconChinese;
+				CODE_SIGN_ENTITLEMENTS = Native/Configuration/Shared.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = C2EN8G3ZSM;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Native/Configuration/App-Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.ideaboxapps.suntzudaily;
+				PRODUCT_NAME = SunTzuDaily;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) RELEASE_ANALYTICS";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		000000000000000000000046 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Native/Configuration/Shared.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = C2EN8G3ZSM;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Native/Configuration/Widget-Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ideaboxapps.suntzudaily.widgets;
+				PRODUCT_NAME = SunTzuDailyWidget;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		000000000000000000000047 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Native/Configuration/Shared.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = C2EN8G3ZSM;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Native/Configuration/Widget-Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ideaboxapps.suntzudaily.widgets;
+				PRODUCT_NAME = SunTzuDailyWidget;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		00000000000000000000001C /* Build configuration list for PBXProject "SunTzuDaily" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				00000000000000000000001D /* Debug */,
+				00000000000000000000001E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000000000033 /* Build configuration list for PBXNativeTarget "SunTzuDaily-iOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000034 /* Debug */,
+				000000000000000000000035 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000000000045 /* Build configuration list for PBXNativeTarget "SunTzuDailyWidget-iOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000046 /* Debug */,
+				000000000000000000000047 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		000000000000000000000005 /* XCLocalSwiftPackageReference "Packages/SunTzuDailyCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/SunTzuDailyCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		FB0000000000000000000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk.git";
+			requirement = {
+				kind = exactVersion;
+				version = 13.3.0;
+			};
+			traits = (
+			);
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		000000000000000000000022 /* SunTzuDailyCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 000000000000000000000005 /* XCLocalSwiftPackageReference "Packages/SunTzuDailyCore" */;
+			productName = SunTzuDailyCore;
+		};
+		000000000000000000000039 /* SunTzuDailyCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 000000000000000000000005 /* XCLocalSwiftPackageReference "Packages/SunTzuDailyCore" */;
+			productName = SunTzuDailyCore;
+		};
+		FB0000000000000000000002 /* FirebaseAnalyticsCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = FB0000000000000000000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAnalyticsCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 000000000000000000000001 /* Project object */;
+}

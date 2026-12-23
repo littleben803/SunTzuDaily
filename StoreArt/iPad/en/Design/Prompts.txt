@@ -1,0 +1,54 @@
+Sun Tzu Daily · 13-inch iPad Pro · English (US)
+
+Keep the bare landscape iPad Pro, centered front camera on the long edge, horizontal Dock and four calendar columns. No Apple Pencil or accessories. Reuse the English iPhone brush titles and the vermilion 孫子 seal. Set the captions in Baskerville Bold. The first two quotes are excerpts from Q010 and Q050. The Lock Screen date is Sunday, August 29, 2027. The calendar shows August 1–4, 2027.
+
+01-Home-Screen-Widget.png ｜ Sun Tzu Daily ｜ The Art of War on your Home Screen
+02-Daily-Cards.png ｜ Daily Cards ｜ Think like Sun Tzu, one card a day
+03-Original-Comics.png ｜ Original Comics ｜ Can an empty fort stop an army?
+04-Wallpapers.png ｜ Wallpapers ｜ Ink landscapes for your Lock Screen
+05-Calendar.png ｜ A Year of Wisdom ｜ Turn back to any day of the year
+
+ImageGen · Localization prompts
+Use the corresponding approved iPad Simplified Chinese foregrounds as references. See StoreArt/iPad/zh-Hans/PNG for the matching finished panels and StoreArt/iPad/zh-Hans/Design/Prompts.txt for the original hardware and illustration prompts. All UI is illustrated for this campaign.
+
+Place the panorama across the full 10320 × 2752 canvas once. Preserve the uninterrupted cavalry at the bottom. Position the foregrounds at (1054,1570), (1042,1510), (1032,1500), (1050,1530) and (1032,1530) relative to each panel. Fit them proportionally within 1780 × 1550, 1825 × 1510, 1880 × 1520, 1810 × 1560 and 1890 × 1580 pixels. Rotations in order are −5.62°, +2.69°, 0°, −2.64° and 0°, clockwise positive. Export five consecutive 2064 × 2752 opaque 8-bit sRGB PNGs from left to right.
+
+Shared landscape
+Use case: ads-marketing. Image 1 is a visual reference for the approved look of the Sun Tzu calendar campaign. Design a NEW, much WIDER Chinese handscroll with the same sky, ink textures, blue green mountains, gold and miniature cavalry at the bottom. Output an extreme WIDE PANORAMA aspect 3.52:1, width 3.52 times height, maximum fine detail. Entire uninterrupted single painting, no framing or text. Recompose, keep all proportions natural. Top 30 percent blank luminous warm creamy ivory xuan silk sky with exceedingly delicate wispy gold linework clouds. A vermilion round sun at the far LEFT at 3% width, 32% height. An extended chain of mountains emerges from swirling white mist starting at 38% height. Distant watchtowers, Great Wall, red waving banners, flying tiny black wild geese, dark pine trees, grand blue-green mineral paint and ink cliffs soaring from the mists along the length, pale gold veins of rock highlighted with fine metallic accents. The very bottom 11 percent has an unbroken procession of many tiny silhouettes of ancient galloping Chinese cavalry on horseback, vermilion streaming banners, all travelling right along a single dark ridge line against glowing pale mist. Balance the whole composition for drama and rhythm across five equally interesting sections with NO divisions or seams, crisp fine ink work, pale softly glowing clouds, preserve the richness, elegance and refined detail of the reference. Absolutely no human close ups, no devices, no typography, no seals, no borders.
+
+Brush lettering
+Use case: ads-marketing. Create a premium English title LETTERING ASSET SHEET to match the Chinese brush lettering style of reference image 1, with original English Latin alphabet calligraphy replacing Chinese. On pure solid white paper, five independent perfectly readable horizontal bold BLACK brush-ink title designs, each a single line, centered and isolated, evenly spaced apart with plenty of clean white margins vertically. All 5 rows of lettering should have roughly equal ink width across the white canvas. Aim for an epic historical Chinese martial arts movie poster design in English. Humanist bold display lettering with thick sculptural Chinese brushwork, decisive, spirited tapering expressive strokes and dry brush ends. Readable Latin upper and lowercase in Title Case. A subtle energetic forward slant. Simple open letterforms, separate words easy to recognize, no cursive handwriting, no extreme flourishes. Five lines in exactly this order, title case, with exact spelling, no quotation marks, no punctuation:
+Sun Tzu Daily
+Daily Cards
+Original Comics
+Wallpapers
+A Year of Wisdom
+Exactly five black titles. NO Chinese characters, logos, no wax seals, no marks, no underlines, no numbers, no decoration. Entire letterforms of all five lines fit safely within canvas. Portrait sheet aspect 2:3.
+
+01-Home-Screen-Widget.png
+Use case: text-localization. Image 1 is the approved transparent iPad advertising cutout. Reproduce it EXACTLY with only the requested lettering translated. Retain the original artwork and level of rich detail, sharp and precise typography, natural anatomy, colors, edges, layout, object dimensions, positions and framing. Preserve the exact front-facing bare landscape 13 inch iPad Pro with rectangular 1.307:1 outer proportions, tiny front camera embedded in black bezel centered on the long top edge, thin silver rim, no accessories, no stylus, NO APPLE PENCIL. Keep all of the pop-out illustration, no cropping. Output same landscape canvas, only the product on transparent alpha including transparent areas around protruding artwork. No background, no shadow outside, no headings, labels or additional text.
+US English. Replace black text on the ivory widget below large red 10 with the following THREE lines of bold, large black Baskerville serif lettering, aligned left. Exactly:
+Appear where
+you are least
+expected.
+No quotes. Keep words away from the horse. Preserve all seven iPadOS icons at top, wide glass Dock at the bottom with nine icons, all details of warrior, horse, cape and snow. Keep time 9:41. No Chinese text.
+
+02-Daily-Cards.png
+Use case: text-localization. Image 1 is the approved transparent iPad advertising cutout. Reproduce it EXACTLY with only the requested lettering translated. Retain the original artwork and level of rich detail, sharp and precise typography, natural anatomy, colors, edges, layout, object dimensions, positions and framing. Preserve the exact front-facing bare landscape 13 inch iPad Pro with rectangular 1.307:1 outer proportions, tiny front camera embedded in black bezel centered on the long top edge, thin silver rim, no accessories, no stylus, NO APPLE PENCIL. Keep all of the pop-out illustration, no cropping. Output same landscape canvas, only the product on transparent alpha including transparent areas around protruding artwork. No background, no shadow outside, no headings, labels or additional text.
+US English. Keep the large red 19 and replace 二月 with “Feb” in a bold elegant serif font. In place of the Chinese quote on the left cream paper, set these three lines in large black bold Baskerville serif, left aligned and with generous line spacing:
+Best of all is
+defeating the
+enemy’s strategy.
+Use exactly these words without quote marks, the last word ends with a period. Keep the text free of obstructions. Keep the original noble strategist in teal robes, bamboo scroll, yellow leaves, misty mountains and paper curl, golden bookmark. No Chinese text.
+
+03-Original-Comics.png
+Use case: text-localization. Image 1 is the approved transparent iPad advertising cutout. Reproduce it EXACTLY with only the requested lettering translated. Retain the original artwork and level of rich detail, sharp and precise typography, natural anatomy, colors, edges, layout, object dimensions, positions and framing. Preserve the exact front-facing bare landscape 13 inch iPad Pro with rectangular 1.307:1 outer proportions, tiny front camera embedded in black bezel centered on the long top edge, thin silver rim, no accessories, no stylus, NO APPLE PENCIL. Keep all of the pop-out illustration, no cropping. Output same landscape canvas, only the product on transparent alpha including transparent areas around protruding artwork. No background, no shadow outside, no headings, labels or additional text.
+US English. Replace page title with “The Empty Fort” in bold black elegant serif. Keep the bubble at left and replace its lettering with “OPEN THE GATES!” on two lines. The spiky balloon on right reads “RETREAT!” in bold black italic comic capitals. No quote marks. Preserve 9:41, the diagonal panel division, the comic figures with robes swirling over the bezel, and the dramatic palace scene. No Chinese text.
+
+04-Wallpapers.png
+Use case: text-localization. Image 1 is the approved transparent iPad advertising cutout. Reproduce it EXACTLY with only the requested lettering translated. Retain the original artwork and level of rich detail, sharp and precise typography, natural anatomy, colors, edges, layout, object dimensions, positions and framing. Preserve the exact front-facing bare landscape 13 inch iPad Pro with rectangular 1.307:1 outer proportions, tiny front camera embedded in black bezel centered on the long top edge, thin silver rim, no accessories, no stylus, NO APPLE PENCIL. Keep all of the pop-out illustration, no cropping. Output same landscape canvas, only the product on transparent alpha including transparent areas around protruding artwork. No background, no shadow outside, no headings, labels or additional text.
+US English. Change ONLY the white lock screen date above the large 9:41 to “Sunday, August 29” in a single line, without quotation marks. Use iOS-style sans serif. Retain the exact original clock, scholar with celestial sphere, waterfall and white crane in flight. Do not change their positions. No Chinese text.
+
+05-Calendar.png
+Use case: text-localization. Image 1 is the approved transparent iPad advertising cutout. Reproduce it EXACTLY with only the requested lettering translated. Retain the original artwork and level of rich detail, sharp and precise typography, natural anatomy, colors, edges, layout, object dimensions, positions and framing. Preserve the exact front-facing bare landscape 13 inch iPad Pro with rectangular 1.307:1 outer proportions, tiny front camera embedded in black bezel centered on the long top edge, thin silver rim, no accessories, no stylus, NO APPLE PENCIL. Keep all of the pop-out illustration, no cropping. Output same landscape canvas, only the product on transparent alpha including transparent areas around protruding artwork. No background, no shadow outside, no headings, labels or additional text.
+US English. Replace the black title with “Calendar” in a large bold black Baskerville serif. The dark-red date beneath must read “August 2027” on one line, with the original gold ornament on either side. No quotation marks. Keep the status bar at 9:41, the four illustrations labeled 01 (white horse), 02 (adjusting armor), 03 (bamboo scroll), 04 (marching soldiers) exactly as they are. Entire tablet must remain completely visible, with the same open book, branches and red ribbon underneath. Do not shrink or compress the screen. No Chinese text.

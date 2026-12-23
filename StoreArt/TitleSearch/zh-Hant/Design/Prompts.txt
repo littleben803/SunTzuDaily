@@ -1,0 +1,32 @@
+孫子兵法日曆 · App Store 標題與搜尋結果 · 繁體中文
+
+Title.png · 產品頁標題 · 3840 × 1646
+安全區 1646 × 661，左上角 (1097,493)。主小工具約佔全寬 43%，三張合計約 70%。
+小工具外    主畫面小工具    每日一計，抬眼即讀
+小工具內    26    兵強者，攻其將；
+                 將智者，伐其情。
+                 《三十六計·美人計》
+
+以 StoreArt/TitleSearch/zh-Hans/PNG/Title.png 的構圖為準。參考同目錄上層的 Design/Prompts.txt 中的原畫清單，沿用「紅袖傾城」與 Q010、Q050。引文依據 Q361。重建底圖時保留完整的天空，不含標題、金線及副標題。
+
+Use case: text-localization. Image 1 is the approved type-ready image plate for a 21:9 Chinese App Store banner. Edit ONLY the black quote and the golden attribution inside the largest center widget. All three red dates 10, 26, 19 must stay crisp and exactly in place. Preserve the original extra wide canvas, large scale and precise positions of all three widgets. Main widget x 27.8% to 70.9%, y 42–83%, complete group spans 70% of canvas. Original framing, lighting, all details of horseman, adult Diaochan's beautiful face and golden phoenix, bamboo scroll, gold-edged cards, silk scarf, peonies and mountains. Preserve the clean open ivory sky, leave it COMPLETELY EMPTY for title typesetting later. No new lettering, no logos, no added borders, no zoom. Print-quality detailed illustration exactly matching original.
+Localize the lettering on the center card to Traditional Chinese (Taiwan). EXACT two lines of bold black printed Song type beside the red date 26, preserving all punctuation:
+兵強者，攻其將；
+將智者，伐其情。
+Source below these lines in smaller clearly visible golden ochre traditional Chinese exactly “《三十六計·美人計》”. Pay special attention to 強, 將 and 計. Preserve the middle dot and both double book title brackets. Do not change anything else.
+
+獨立題字
+Use case: text-localization. Premium Chinese brush lettering on pure white for a landscape campaign. Replace the letters in image 1 with “主畫面小工具” EXACTLY, six Traditional Chinese characters. One horizontal line in rich dark cinnabar red ink (hex #951410) on flat white. Elegant powerful Chinese title lettering in the reference style, distinct legible confident bold brushstrokes, dry brush tapering tails, energetic but balanced. Respect Taiwan Traditional 畫. The full text must fit with a little white margin on every edge. No other text, no quotation marks, no divider, no seals, no shadows or decoration. 3:1 horizontal canvas.
+
+題字以色彩增值置於 (1142,511)，墨跡寬 714、高 152。金色直線起於 (1900,535)，寬 5、高 104，#C0832D。副標題使用宋體 STSongti-TC-Bold，81 px，字距 3 px，#8D1911，字形中心 (2323,587)。
+
+Search.png · 搜尋結果 · 5244 × 2950 · 16:9 通用素材
+安全區 1402 × 962，左上角 (1921,660)。黑色主題字和紅底白字均在區內。對白與人物隨顯示範圍變化。
+原創漫畫
+一口氣看懂三十六計
+大開城門！ / 撤！
+
+以 StoreArt/TitleSearch/zh-Hans/PNG/Search.png 為構圖參考，原始分鏡見 zh-Hans/Design/Prompts.txt 中《空城計》三格原畫。
+Use case: text-localization. Edit only the lettering in the supplied premium 16:9 App Store Search illustration. Preserve exactly the dimensions, color, clarity, expressive faces, fingers, costumes, castle, cavalry, scenery, white brushwork, red stripe, panel geometry, all positions and the whole original full-bleed composition. Keep both speech bubbles clear of outer edges. Localize the two large black headline words and the one-line slogan and both speech bubbles into the specified language, in the same brush comic style. Keep the black central title fully inside x=39–61%, y=25–44% and the white tagline STRICTLY within x=38–62%, y=47–53% to fit the safe area. Do not expand the original red brushstroke, keep white letters legible. Do not zoom, crop or reposition anything, no extra text, no frame. Exact Traditional Chinese: black brush headline line 1 “原創”, line 2 “漫畫”, white single-line slogan “一口氣看懂三十六計”. Black dialogue on white oval at left “大開城門！” and white jagged burst at right “撤！” Double-check the correct Traditional Chinese characters especially 創, 畫, 氣, 計, 開 and 門.
+
+成品採用不透明 8 位 sRGB PNG，等比縮放至覆蓋畫布，置中對齊並檢查安全區。
