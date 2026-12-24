@@ -144,15 +144,17 @@ struct OnboardingView: View {
             .accessibilityLabel(settings.text("上一页", "Previous Page"))
             .accessibilityIdentifier("onboarding.back")
             Spacer()
-            Button { finish("skip") } label: {
-                Text(settings.text("跳过", "Skip"))
-                    .font(theme.type.caption)
-                    .foregroundStyle(theme.colors.secondary)
-                    .frame(minWidth: theme.onboarding.skipWidth, minHeight: theme.metrics.hit)
+            if page != .fullAccess {
+                Button { finish("skip") } label: {
+                    Text(settings.text("跳过", "Skip"))
+                        .font(theme.type.caption)
+                        .foregroundStyle(theme.colors.secondary)
+                        .frame(minWidth: theme.onboarding.skipWidth, minHeight: theme.metrics.hit)
+                }
+                .buttonStyle(SunTzuKeyStyle())
+                .disabled(!canLeave)
+                .accessibilityIdentifier("onboarding.skip")
             }
-            .buttonStyle(SunTzuKeyStyle())
-            .disabled(!canLeave)
-            .accessibilityIdentifier("onboarding.skip")
         }
         .foregroundStyle(theme.colors.ink)
         .padding(.horizontal, theme.metrics.gap)
@@ -1061,7 +1063,24 @@ struct FullAccessPaywallContent: View {
 
     private func purchaseArea(compact: Bool, split: Bool) -> some View {
         let showsPrice = !settings.hasFullAccess && settings.fullAccessProduct != nil
+        let prompt = settings.hasFullAccess ? nil : entry.scenePrompt(settings: settings)
         return VStack(spacing: compact ? theme.metrics.fine : theme.metrics.regular) {
+            if let prompt {
+                Text(prompt)
+                    .font(theme.type.caption)
+                    .foregroundStyle(theme.colors.accent)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+                    .background(theme.colors.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            if showsPrice {
+                Text(settings.text("永久解锁 · 一次买断", "Full Access · One-Time Purchase"))
+                    .font(theme.type.caption)
+                    .foregroundStyle(theme.colors.secondary)
+            }
             Text(price)
                 .font(theme.type.price(showingAmount: showsPrice))
                 .foregroundStyle(theme.colors.ink)
@@ -1079,12 +1098,15 @@ struct FullAccessPaywallContent: View {
             if !settings.hasFullAccess {
                 Button(action: continueFree) {
                     Text(entry == .onboarding
-                         ? settings.text("先免费体验", "Try Free Version")
+                         ? settings.text("先免费体验", "Continue for Free")
                          : settings.text("暂不解锁", "Not Now"))
-                        .font(theme.type.subtitle)
-                        .frame(maxWidth: .infinity, minHeight: theme.metrics.hit)
+                        .font(.system(size: 15, weight: .regular))
+                        .foregroundStyle(theme.colors.secondary)
+                        .frame(minHeight: 36)
+                        .padding(.horizontal, 16)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(SunTzuKeyStyle())
+                .buttonStyle(.plain)
                 .disabled(!canLeave)
                 .accessibilityIdentifier(identifier + ".free")
             }

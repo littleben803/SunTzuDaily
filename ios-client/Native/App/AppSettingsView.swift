@@ -116,6 +116,7 @@ final class AppSettingsLibrary: ObservableObject {
             switch try await fullAccessProduct.purchase() {
             case .success(let result):
                 let unlocked = await processFullAccessTransaction(result)
+                if unlocked { CalendarReviewPolicy.markDelightMoment() }
                 return unlocked ? finish(.unlocked, .purchaseSucceeded) : finish(.verificationFailed, .verificationFailed)
             case .pending:
                 return finish(.pending, .purchasePending)
@@ -204,6 +205,9 @@ final class AppSettingsLibrary: ObservableObject {
         guard case .verified(let transaction) = result, Self.isFullAccess(transaction) else { return false }
         let ownsFullAccess = await refreshFullAccess()
         if ownsFullAccess || transaction.revocationDate != nil {
+            if ownsFullAccess && transaction.revocationDate == nil {
+                CalendarAnalytics.logTransaction(transaction)
+            }
             await transaction.finish()
         }
         return ownsFullAccess
@@ -326,6 +330,8 @@ struct AppSettingsView: View {
     let cardLayout: ArtworkCardLayout
 
     @Environment(\.sunTzuTheme) private var theme
+    @Environment(\.openURL) private var openURL
+    @Environment(\.requestReview) private var requestReview
     #if DEBUG
     @State private var showsThemePreview = false
     @State private var showsOnboardingPreview = false
@@ -334,6 +340,7 @@ struct AppSettingsView: View {
     @EnvironmentObject private var settings: AppSettingsLibrary
     @State private var showsPaywall = false
     @State private var pendingWidgetChange: (() -> Void)?
+    @State private var reviewTrigger = 0
     @AppStorage(DesktopWidgetDisplayPreferences.dailyArtworkKey, store: DesktopWidgetDisplayPreferences.sharedDefaults)
     private var usesDailyArtwork = true
     @AppStorage(DesktopWidgetDisplayPreferences.showsDateKey, store: DesktopWidgetDisplayPreferences.sharedDefaults)
@@ -370,6 +377,16 @@ struct AppSettingsView: View {
         .fullScreenCover(isPresented: $showsPaywall, onDismiss: finishWidgetChange) {
             NavigationStack { paywall }
         }
+        .task(id: reviewTrigger) {
+            guard reviewTrigger > 0,
+                  !showsPaywall,
+                  UIDevice.current.userInterfaceIdiom == .phone else { return }
+            try? await Task.sleep(for: .seconds(1.4))
+            guard !Task.isCancelled, !showsPaywall else { return }
+            if CalendarReviewPolicy.claimDelightRequest() {
+                requestReview()
+            }
+        }
         .task(id: settings.languageCode) {
             await Task.yield()
             guard !Task.isCancelled else { return }
@@ -404,6 +421,16 @@ struct AppSettingsView: View {
             widgetSettingsSection.sunTzuListRows()
 
             Section {
+                Button {
+                    guard let url = URL(string: "https://apps.apple.com/app/id6847990068?action=write-review") else { return }
+                    openURL(url) { accepted in
+                        if accepted { CalendarEvent.reviewStoreOpenAccepted.log() }
+                    }
+                } label: {
+                    SunTzuListRow(settings.text("去 App Store 评分", "Rate on the App Store"), icon: "star")
+                }
+                .accessibilityIdentifier("settings.rate")
+
                 NavigationLink(value: Destination.favorites) {
                     SunTzuListRow(settings.favoritesTitle, icon: theme.icons.favorite)
                 }
@@ -452,6 +479,9 @@ struct AppSettingsView: View {
                     SunTzuListRow(settings.text("模拟 IAP 已支付", "Mock IAP Purchase"), icon: theme.icons.purchase)
                 }
                 .accessibilityIdentifier("debug.mockPurchase")
+                Button { requestReview() } label: {
+                    SunTzuListRow(settings.text("测试系统评分弹窗", "Trigger System Review Prompt"), icon: "star.bubble")
+                }
             } header: {
                 SunTzuListHeader(settings.text("调试", "Debug"))
             }.sunTzuListRows()
@@ -527,16 +557,17 @@ struct AppSettingsView: View {
 
     private var widgetSettingsSection: some View {
         Section {
-            NavigationLink {
-                widgetDisplaySettings
-                    .calendarScreen("widget_settings")
-            } label: {
-                SunTzuListRow(settings.text("显示设置", "Display Settings"), icon: theme.icons.display)
-            }
+            widgetDisplayToggles
             widgetGuideLink(.homeScreen(locale: Locale(identifier: settings.languageCode), icons: theme.icons))
             widgetGuideLink(.lockScreen(locale: Locale(identifier: settings.languageCode), icons: theme.icons))
         } header: {
-            SunTzuListHeader(settings.text("小组件", "Widgets"))
+            SunTzuListHeader(settings.text("桌面小组件", "Home Screen Widgets"))
+        } footer: {
+            SunTzuNote(settings.hasFullAccess
+                ? settings.text("自由定制桌面小组件每日插画、日期、农历与金句展示。",
+                                "Customize daily artwork, date, and quote display on your Home Screen widgets.")
+                : settings.text("免费版小组件使用固定插画。永久解锁后，桌面小组件每日自动换新插画，并自由搭配农历与金句。",
+                                "Free widgets show a fixed illustration. Unlock for life for fresh daily artwork and full display customization."))
         }
     }
 
@@ -579,7 +610,8 @@ struct AppSettingsView: View {
     }
 
     private func widgetDisplayToggle(_ chinese: String, _ english: String, preference: String, isOn: Binding<Bool>, freeValue: Bool) -> some View {
-        Toggle(settings.text(chinese, english), isOn: Binding(
+        let highlight = !canCustomizeWidgets && (preference == "daily_artwork" || preference == "lunar_date")
+        return Toggle(isOn: Binding(
             get: { canCustomizeWidgets ? isOn.wrappedValue : freeValue },
             set: { value in
                 let apply = {
@@ -595,13 +627,29 @@ struct AppSettingsView: View {
                     showsPaywall = true
                 }
             }
-        ))
+        )) {
+            HStack(spacing: 8) {
+                Text(settings.text(chinese, english))
+                    .foregroundStyle(theme.colors.ink)
+                if highlight {
+                    Text(settings.text("永久解锁", "Full Access"))
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(theme.colors.accent)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(theme.colors.accent.opacity(0.12), in: Capsule())
+                }
+            }
+        }
     }
 
     private func finishWidgetChange() {
         let change = pendingWidgetChange
         pendingWidgetChange = nil
         if settings.hasFullAccess { change?() }
+        if CalendarReviewPolicy.hasPendingDelightMoment {
+            reviewTrigger += 1
+        }
     }
 }
 

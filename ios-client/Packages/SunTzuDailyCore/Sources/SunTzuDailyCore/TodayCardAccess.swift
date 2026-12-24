@@ -20,6 +20,6 @@ public struct TodayCardAccess: Equatable, Sendable {
         if hasFullAccess { return true }
         let day = calendar.startOfDay(for: date)
         guard let offset = calendar.dateComponents([.day], from: today, to: day).day else { return false }
-        return (-5...5).contains(offset)
+        return (-2...0).contains(offset)
     }
 }

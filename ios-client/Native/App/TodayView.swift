@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftUI
 import SunTzuDailyCore
 
@@ -9,19 +10,24 @@ private struct FullArtworkCard: View {
     @Binding var saved: Bool
     let expand: () -> Void
     let source: () -> Void
+    let onShared: (_ savedToPhotos: Bool) -> Void
     @State private var sharedCard: TodayCardExport?
     @State private var exportFailed = false
 
     var body: some View {
         ArtworkCardFace(card: card, art: art, controls: .init(saved: $saved, expand: expand, source: source, share: {
             do {
-                sharedCard = try TodayCardExport(illustration: card.illustration, art: art, locale: locale, theme: theme)
+                sharedCard = try TodayCardExport(illustration: card.illustration, date: card.date, art: art, locale: locale, theme: theme)
             } catch {
                 exportFailed = true
             }
         }))
         .sheet(item: $sharedCard) { export in
-            ActivityShareSheet(request: ShareRequest(activityItems: [export.url], layout: nil)) {}
+            ActivityShareSheet(request: ShareRequest(activityItems: [export.url], layout: nil), onSaveToPhotos: {}) { savedToPhotos in
+                CalendarEvent.dailyCardShared.log()
+                CalendarReviewPolicy.markDelightMoment()
+                onShared(savedToPhotos)
+            }
         }
         .alert(locale.calendarText("分享失败", "Unable to Share"), isPresented: $exportFailed) {
             Button(locale.calendarText("知道了", "OK"), role: .cancel) {}
@@ -215,12 +221,12 @@ struct ArtworkCardFace: View {
                         HStack(spacing: theme.metrics.small) {
                             Image(systemName: "square.and.arrow.up")
                                 .font(theme.type.symbol(size: theme.metrics.icon))
-                            Text(locale.calendarText("今日一策", "Daily strategy"))
+                            Text(locale.calendarText("分享日签", "Share Card"))
                         }
                         .frame(minHeight: theme.metrics.hit)
                         .contentShape(Rectangle())
                     }
-                    .accessibilityLabel(locale.calendarText("分享今日一策", "Share daily strategy"))
+                    .accessibilityLabel(locale.calendarText("分享今日日签", "Share daily card"))
                     .accessibilityIdentifier("today.share")
                     Spacer()
                     Button(action: controls.expand) {
@@ -281,19 +287,53 @@ struct TodayView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.locale) private var locale
     @Environment(\.sunTzuTheme) private var theme
+    @Environment(\.requestReview) private var requestReview
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var settings: AppSettingsLibrary
     @Binding var selectedDate: Date
     @Binding var saved: SavedCards
     let routeRevision: Int
     let dateAccess: TodayCardAccess
     let onDateLimit: (Date) -> Void
+    var reviewTriggerSignal = 0
     @State private var detail: CatalogItem?
     @State private var showSource = false
+    @State private var reviewTrigger = 0
+    @State private var shareToast: String?
+    @State private var shareToastRevision = 0
 
     var body: some View {
         GeometryReader { viewport in
             cards(viewport: viewport.size)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .overlay(alignment: .bottom) {
+            if let shareToast {
+                SunTzuToast(shareToast)
+                    .padding(.horizontal, theme.metrics.padding)
+                    .padding(.bottom, theme.card.toastInset)
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+            }
+        }
+        .task(id: shareToastRevision) {
+            guard shareToast != nil else { return }
+            do { try await Task.sleep(for: .seconds(theme.motion.toastDuration)) } catch { return }
+            withAnimation(theme.reduceMotion ? nil : .easeOut(duration: theme.motion.fadeDuration)) { shareToast = nil }
+        }
+        .onChange(of: reviewTriggerSignal) { _, _ in
+            reviewTrigger += 1
+        }
+        .task(id: reviewTrigger) {
+            guard reviewTrigger > 0,
+                  detail == nil,
+                  scenePhase == .active,
+                  UIDevice.current.userInterfaceIdiom == .phone else { return }
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled, detail == nil, scenePhase == .active else { return }
+            if CalendarReviewPolicy.claimIfEligible() {
+                requestReview()
+            }
         }
     }
 
@@ -321,7 +361,10 @@ struct TodayView: View {
                 SunTzuStatusView(.error, message: locale.calendarText("当天内容未能加载", "Today’s card could not be loaded"))
             }
             if let detail {
-                ReadingDetail(item: detail, sourceVisible: showSource) { self.detail = nil }
+                ReadingDetail(item: detail, sourceVisible: showSource) {
+                    self.detail = nil
+                    reviewTrigger += 1
+                }
                     .modifier(DetailShadowFade())
                     .calendarScreen("today_reading_detail")
                     .transition(theme.reduceMotion ? .opacity : transition)
@@ -383,8 +426,21 @@ struct TodayView: View {
                     let id = item.page.id
                     FullArtworkCard(card: item.card(image: Image(uiImage: image), locale: locale), art: item.page.strategy,
                                     saved: Binding(get: { saved.contains(id) },
-                                                   set: { saved.set($0, id: id, year: item.date.year) }),
-                                    expand: { open(item) }, source: { open(item, source: true) })
+                                                   set: { isSaved in
+                                                       saved.set(isSaved, id: id, year: item.date.year)
+                                                       if isSaved && saved.entries.count >= 2 {
+                                                           CalendarReviewPolicy.markDelightMoment()
+                                                           reviewTrigger += 1
+                                                       }
+                                                   }),
+                                    expand: { open(item) }, source: { open(item, source: true) },
+                                    onShared: { savedToPhotos in
+                                        shareToast = savedToPhotos
+                                            ? locale.calendarText("日签已保存到相册", "Card saved to Photos")
+                                            : locale.calendarText("日签分享成功", "Card shared")
+                                        shareToastRevision += 1
+                                        reviewTrigger += 1
+                                    })
                 } else {
                     theme.colors.paper
                 }
@@ -445,6 +501,7 @@ struct ReadingDetail: View {
     let item: CatalogItem
     @State private var section: SunTzuReadingSection = .meaning
     @State private var sourceVisible: Bool
+    @State private var readingStart: ContinuousClock.Instant?
     let close: () -> Void
 
     init(item: CatalogItem, sourceVisible: Bool = false, close: @escaping () -> Void) {
@@ -454,10 +511,20 @@ struct ReadingDetail: View {
     }
 
     var body: some View {
-        if let request = item.page.imageRequest() {
-            ArtworkImageView(request) { bitmap in detail(image: bitmap?.image) }
-        } else {
-            detail(image: nil)
+        Group {
+            if let request = item.page.imageRequest() {
+                ArtworkImageView(request) { bitmap in detail(image: bitmap?.image) }
+            } else {
+                detail(image: nil)
+            }
+        }
+        .onAppear { readingStart = .now }
+        .onDisappear {
+            guard let start = readingStart else { return }
+            readingStart = nil
+            if start.duration(to: .now) >= .seconds(5) {
+                CalendarReviewPolicy.recordReading(contentID: item.page.id)
+            }
         }
     }
 
@@ -507,6 +574,7 @@ struct ReadingDetail: View {
 
 struct FavoritesView: View {
     @Environment(\.sunTzuTheme) private var theme
+    @Environment(\.requestReview) private var requestReview
     @EnvironmentObject private var settings: AppSettingsLibrary
     @Binding var saved: SavedCards
     let access: TodayCardAccess
@@ -514,6 +582,7 @@ struct FavoritesView: View {
     @State private var detail: CatalogItem?
     @State private var pending: CatalogItem?
     @State private var showsPaywall = false
+    @State private var reviewTrigger = 0
 
     private var items: [CatalogItem] {
         saved.entries.compactMap { entry in
@@ -526,7 +595,10 @@ struct FavoritesView: View {
     var body: some View {
         Group {
             if let detail, saved.contains(detail.page.id), allowed(detail) {
-                ReadingDetail(item: detail) { self.detail = nil }
+                ReadingDetail(item: detail) {
+                    self.detail = nil
+                    reviewTrigger += 1
+                }
                     .calendarScreen("favorites_reading_detail")
                     .modifier(DetailShadowFade())
                     .padding(.vertical, theme.metrics.gap)
@@ -560,8 +632,22 @@ struct FavoritesView: View {
         .fullScreenCover(isPresented: $showsPaywall, onDismiss: {
             if let pending, allowed(pending) { detail = pending }
             pending = nil
+            if detail == nil, CalendarReviewPolicy.hasPendingDelightMoment {
+                reviewTrigger += 1
+            }
         }) {
             NavigationStack { LifetimePaywallView(entry: .favorites) }
+        }
+        .task(id: reviewTrigger) {
+            guard reviewTrigger > 0,
+                  detail == nil,
+                  !showsPaywall,
+                  UIDevice.current.userInterfaceIdiom == .phone else { return }
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled, detail == nil, !showsPaywall else { return }
+            if CalendarReviewPolicy.claimIfEligible() {
+                requestReview()
+            }
         }
     }
 
@@ -658,5 +744,97 @@ extension CalendarDate {
         components.month = month
         components.day = day
         return components.date
+    }
+}
+
+@MainActor
+enum CalendarReviewPolicy {
+    private static let defaults = UserDefaults.standard
+    private static let delightPendingKey = "review.delightPending"
+    private static let readPackIDsKey = "review.readPackIDs"
+    private static let versionRequestCountKey = "review.versionRequestCount"
+    private static let cooldownSeconds: TimeInterval = 14 * 86400
+    private static let maxRequestsPerVersion = 2
+
+    private static func recordDay(_ key: String, limit: Int, now: Date) {
+        let day = Calendar(identifier: .gregorian).dateComponents(in: .current, from: now)
+        let dayKey = "\(day.year!)-\(day.month!)-\(day.day!)"
+        var days = defaults.stringArray(forKey: key) ?? []
+        guard days.count < limit, !days.contains(dayKey) else { return }
+        days.append(dayKey)
+        defaults.set(days, forKey: key)
+    }
+
+    static func recordVisit(now: Date = .now) {
+        if defaults.object(forKey: "review.firstVisit") == nil {
+            defaults.set(now, forKey: "review.firstVisit")
+        }
+        recordDay("review.visitDays", limit: 3, now: now)
+    }
+
+    static func recordReading(contentID: String? = nil, now: Date = .now) {
+        recordDay("review.readingDays", limit: 2, now: now)
+        guard let contentID, !contentID.isEmpty else { return }
+        var ids = defaults.stringArray(forKey: readPackIDsKey) ?? []
+        if !ids.contains(contentID), ids.count < 5 {
+            ids.append(contentID)
+            defaults.set(ids, forKey: readPackIDsKey)
+        }
+    }
+
+    static func markDelightMoment() {
+        defaults.set(true, forKey: delightPendingKey)
+    }
+
+    static var hasPendingDelightMoment: Bool {
+        defaults.bool(forKey: delightPendingKey)
+    }
+
+    private static func canClaimInCurrentVersion(now: Date) -> String? {
+        guard let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String else {
+            return nil
+        }
+        let lastVersion = defaults.string(forKey: "review.lastVersion")
+        let countInVersion = (lastVersion == version) ? defaults.integer(forKey: versionRequestCountKey) : 0
+        guard countInVersion < maxRequestsPerVersion else { return nil }
+        if let last = defaults.object(forKey: "review.lastRequest") as? Date,
+           now.timeIntervalSince(last) < cooldownSeconds { return nil }
+        return version
+    }
+
+    private static func commitClaim(version: String, now: Date) {
+        let lastVersion = defaults.string(forKey: "review.lastVersion")
+        let nextCount = (lastVersion == version) ? defaults.integer(forKey: versionRequestCountKey) + 1 : 1
+        defaults.set(false, forKey: delightPendingKey)
+        defaults.set(now, forKey: "review.lastRequest")
+        defaults.set(version, forKey: "review.lastVersion")
+        defaults.set(nextCount, forKey: versionRequestCountKey)
+    }
+
+    static func claimDelightRequest(now: Date = .now) -> Bool {
+        guard hasPendingDelightMoment else { return false }
+        defaults.set(false, forKey: delightPendingKey)
+        guard let version = canClaimInCurrentVersion(now: now) else { return false }
+        commitClaim(version: version, now: now)
+        return true
+    }
+
+    static func claimRequest(now: Date = .now) -> Bool {
+        let readPacks = defaults.stringArray(forKey: readPackIDsKey)?.count ?? 0
+        let firstDayDeepReader = readPacks >= 2
+        let returningReader: Bool = {
+            guard let first = defaults.object(forKey: "review.firstVisit") as? Date else { return false }
+            return now.timeIntervalSince(first) >= 86400
+                && (defaults.stringArray(forKey: "review.visitDays")?.count ?? 0) >= 2
+                && (defaults.stringArray(forKey: "review.readingDays")?.count ?? 0) >= 1
+        }()
+        guard (firstDayDeepReader || returningReader),
+              let version = canClaimInCurrentVersion(now: now) else { return false }
+        commitClaim(version: version, now: now)
+        return true
+    }
+
+    static func claimIfEligible(now: Date = .now) -> Bool {
+        claimDelightRequest(now: now) || claimRequest(now: now)
     }
 }

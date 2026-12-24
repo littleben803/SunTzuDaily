@@ -66,6 +66,7 @@ struct SunTzuWidgetView: View {
         Group {
             if let page = DailyArtworkCatalog.page(for: entry.calendarDate) {
                 ArtworkWidgetView(page: page, date: entry.calendarDate, family: family, display: entry.display)
+                    .id("\(family)-\(entry.calendarDate.year)-\(entry.calendarDate.month)-\(entry.calendarDate.day)-\(entry.languageCode)")
             } else {
                 theme.type.dateText(entry.calendarDate.displayDate(locale: dateLocale), role: .caption, fixedSize: theme.widget.inline)
             }

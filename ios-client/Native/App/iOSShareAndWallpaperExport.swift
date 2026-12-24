@@ -11,18 +11,24 @@ struct ShareRequest: Identifiable {
 struct ActivityShareSheet: UIViewControllerRepresentable {
     let request: ShareRequest
     let onSaveToPhotos: () -> Void
+    var onCompleted: ((_ savedToPhotos: Bool) -> Void)? = nil
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
         let controller = UIActivityViewController(activityItems: request.activityItems, applicationActivities: nil)
-        guard let layout = request.layout else { return controller }
         controller.completionWithItemsHandler = { activity, completed, _, error in
-            let event: CalendarEvent
-            if error != nil { event = .shareFailed }
-            else if !completed { event = .shareCancelled }
-            else { event = activity == .saveToCameraRoll ? .savedToPhotos : .shareCompleted }
-            event.log(["layout": layout.analyticsName])
-            guard activity == .saveToCameraRoll, completed, error == nil else { return }
-            onSaveToPhotos()
+            if let layout = request.layout {
+                let event: CalendarEvent
+                if error != nil { event = .shareFailed }
+                else if !completed { event = .shareCancelled }
+                else { event = activity == .saveToCameraRoll ? .savedToPhotos : .shareCompleted }
+                event.log(["layout": layout.analyticsName])
+            }
+            guard completed, error == nil else { return }
+            let savedToPhotos = activity == .saveToCameraRoll
+            if savedToPhotos {
+                onSaveToPhotos()
+            }
+            onCompleted?(savedToPhotos)
         }
         return controller
     }
@@ -35,8 +41,8 @@ final class TodayCardExport: Identifiable {
     let url: URL
 
     @MainActor
-    init(illustration: Image, art: DailyStrategy, locale: Locale, theme: SunTzuTheme) throws {
-        let canvas = TodayShareCanvas(illustration: illustration, art: art, locale: locale, theme: theme)
+    init(illustration: Image, date: CalendarDate, art: DailyStrategy, locale: Locale, theme: SunTzuTheme) throws {
+        let canvas = TodayShareCanvas(illustration: illustration, date: date, art: art, locale: locale, theme: theme)
         let renderer = ImageRenderer(content: canvas)
         renderer.scale = 3
         renderer.isOpaque = true
@@ -53,6 +59,7 @@ final class TodayCardExport: Identifiable {
 
 private struct TodayShareCanvas: View {
     let illustration: Image
+    let date: CalendarDate
     let art: DailyStrategy
     let locale: Locale
     let theme: SunTzuTheme
@@ -60,18 +67,59 @@ private struct TodayShareCanvas: View {
     // A fixed 3:4 composition keeps the exported typography independent of the device.
     private let size = CGSize(width: 360, height: 480)
 
+    private var brandLine: String {
+        locale.calendarText("孙子兵法日历 · 每日一策", "Sun Tzu Daily · The Art of War")
+    }
+
+    private var storeHint: String {
+        locale.calendarText("App Store 搜索「孙子兵法日历」", "Available on the App Store")
+    }
+
+    private var sealMark: String {
+        locale.calendarText("兵法", "SUN")
+    }
+
     var body: some View {
         let overflow = max(0, size.width * art.height / art.width - size.height)
         let right = art.align == .right
         let chinese = locale.calendarIsChinese
         let ink = Color(red: 0.055, green: 0.044, blue: 0.034)
+        let vermilion = Color(red: 0.467, green: 0.06, blue: 0.035)
         let font = size.width * art.font / 100
         illustration.resizable().scaledToFill()
             .frame(width: size.width, height: size.height)
             .offset(y: overflow * art.cropBias * 0.5)
             .clipped()
+            .overlay(alignment: .top) {
+                HStack(alignment: .center, spacing: 9) {
+                    Text(verbatim: String(format: "%02d", date.day))
+                        .font(theme.type.canvasNumber(size: 38))
+                        .foregroundStyle(vermilion)
+                    CardDateMetadata(date: date, monthSize: 13.5, lunarSize: 11.5, showsSolarTerm: true)
+                        .foregroundStyle(vermilion)
+                    Spacer(minLength: 0)
+                    Text(verbatim: sealMark)
+                        .font(theme.type.canvas(size: chinese ? 10.5 : 9, chinese: chinese, title: true))
+                        .foregroundStyle(Color(red: 0.99, green: 0.96, blue: 0.91))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(vermilion.opacity(0.92), in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+                }
+                .shadow(color: .white.opacity(0.75), radius: 1, y: 1)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 18)
+                .background {
+                    LinearGradient(stops: [
+                        .init(color: theme.colors.paper.opacity(max(art.topWash, 0.72)), location: 0),
+                        .init(color: theme.colors.paper.opacity(max(art.topWash * 0.82, 0.50)), location: 0.62),
+                        .init(color: .clear, location: 1)
+                    ], startPoint: .top, endPoint: .bottom)
+                    .padding(.bottom, -24)
+                }
+            }
             .overlay(alignment: .bottom) {
-                VStack(alignment: right ? .trailing : .leading, spacing: 12) {
+                VStack(alignment: right ? .trailing : .leading, spacing: 10) {
                     if chinese {
                         let displayLines = art.localizedLines(locale)
                         VStack(alignment: right ? .trailing : .leading, spacing: font * 0.09) {
@@ -83,12 +131,12 @@ private struct TodayShareCanvas: View {
                         .foregroundStyle(Color(red: 1, green: 0.97, blue: 0.90))
                         .lineLimit(1).minimumScaleFactor(0.85)
                         Text(verbatim: art.localizedSource(locale))
-                            .font(theme.type.canvas(size: 15, chinese: true))
+                            .font(theme.type.canvas(size: 14.5, chinese: true))
                             .foregroundStyle(Color(red: 1, green: 0.87, blue: 0.68))
                             .lineLimit(1).minimumScaleFactor(0.85)
                     } else {
                         let chars = CGFloat(art.quoteEn.count)
-                        let enFont: CGFloat = chars > 110 ? 17 : (chars > 75 ? 19 : 21)
+                        let enFont: CGFloat = chars > 110 ? 16.5 : (chars > 75 ? 18.5 : 20.5)
                         Text(verbatim: art.quoteEn)
                             .font(theme.type.canvas(size: enFont, chinese: false, title: true))
                             .foregroundStyle(Color(red: 1, green: 0.97, blue: 0.90))
@@ -96,29 +144,46 @@ private struct TodayShareCanvas: View {
                             .multilineTextAlignment(right ? .trailing : .leading)
                             .fixedSize(horizontal: false, vertical: true)
                         Text(verbatim: art.sourceEn)
-                            .font(theme.type.canvas(size: 13, chinese: false))
+                            .font(theme.type.canvas(size: 12.5, chinese: false))
                             .foregroundStyle(Color(red: 1, green: 0.87, blue: 0.68))
                             .multilineTextAlignment(right ? .trailing : .leading)
                             .lineLimit(2).minimumScaleFactor(0.8)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    Rectangle()
+                        .fill(Color(red: 1, green: 0.95, blue: 0.86).opacity(0.24))
+                        .frame(height: 0.5)
+                        .padding(.top, 4)
+                    HStack(spacing: 6) {
+                        Text(verbatim: brandLine)
+                            .font(theme.type.canvas(size: 10.5, chinese: chinese))
+                            .foregroundStyle(Color(red: 1, green: 0.95, blue: 0.86).opacity(0.84))
+                        Spacer(minLength: 4)
+                        Text(verbatim: storeHint)
+                            .font(theme.type.canvas(size: 9.5, chinese: chinese))
+                            .foregroundStyle(Color(red: 1, green: 0.90, blue: 0.76).opacity(0.72))
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 }
                 .shadow(color: .black.opacity(0.85), radius: 2, y: 1)
                 .frame(maxWidth: .infinity, alignment: right ? .trailing : .leading)
-                .padding(.horizontal, 24)
-                .padding(.bottom, 28 + size.height * art.lift)
+                .padding(.horizontal, 22)
+                .padding(.bottom, 16 + size.height * min(art.lift, 0.04))
                 .background {
                     GeometryReader { area in
-                        let fade = size.width * 0.3
+                        let fade = size.width * 0.32
                         LinearGradient(stops: [
                             .init(color: .clear, location: 0),
-                            .init(color: ink.opacity(art.bottomShade), location: fade / (area.size.height + fade)),
-                            .init(color: ink.opacity(0.82), location: 1)
+                            .init(color: ink.opacity(max(art.bottomShade, 0.52)), location: fade / (area.size.height + fade)),
+                            .init(color: ink.opacity(0.86), location: 1)
                         ], startPoint: .top, endPoint: .bottom)
                         .padding(.top, -fade)
                     }
                 }
             }
+            .environment(\.locale, locale)
+            .environment(\.sunTzuTheme, theme)
     }
 }
 

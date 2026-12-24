@@ -54,32 +54,58 @@ enum WidgetArtworkImages {
         let key = CacheKey(id: id, size: size, scale: scale, maxPixels: maxPixels, anchor: anchor)
         if let last, last.key == key { return last.image }
         last = nil
-        guard let provider = load(),
-              let source = CGImageSourceCreateImageAtIndex(provider, 0, [kCGImageSourceShouldCache: false] as CFDictionary)
-        else { return nil }
-        // Limit output to the visible part of the aspect-fill crop, the original
-        // sample density, and one megapixel. Never build an intermediate full-size bitmap.
-        let nativeScale = min(CGFloat(source.width) / size.width, CGFloat(source.height) / size.height)
-        let sampling = min(1, CGFloat(maxPixels) / CGFloat(max(source.width, source.height)))
-        let density = min(scale, nativeScale * sampling, sqrt(1_000_000 / (size.width * size.height)))
-        let width = max(1, Int((size.width * density).rounded()))
-        let height = max(1, Int((size.height * density).rounded()))
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
-                                      bytesPerRow: 0, space: space,
-                                      bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue)
-        else { return nil }
-        let w = CGFloat(width), h = CGFloat(height)
-        let fill = max(w / CGFloat(source.width), h / CGFloat(source.height))
-        let drawWidth = CGFloat(source.width) * fill, drawHeight = CGFloat(source.height) * fill
-        context.interpolationQuality = .high
-        // Core Graphics has its origin at the bottom, SwiftUI at the top.
-        context.draw(source, in: CGRect(x: (w - drawWidth) * anchor.x, y: (h - drawHeight) * (1 - anchor.y),
-                                        width: drawWidth, height: drawHeight))
-        guard let bitmap = context.makeImage() else { return nil }
-        let image = UIImage(cgImage: bitmap)
-        if bitmap.bytesPerRow * bitmap.height <= 4 * 1024 * 1024 { last = (key, image) }
-        return image
+        return autoreleasepool {
+            guard let provider = load() else { return nil }
+            let sourceSize = pixelSize(from: provider)
+            guard sourceSize.width > 0, sourceSize.height > 0 else { return nil }
+            // Limit output to the visible part of the aspect-fill crop, the original
+            // sample density, and one megapixel, using hardware-downsampled thumbnails
+            // so the widget extension never decompresses a full-resolution bitmap into RAM.
+            let nativeScale = min(sourceSize.width / size.width, sourceSize.height / size.height)
+            let sampling = min(1, CGFloat(maxPixels) / max(sourceSize.width, sourceSize.height))
+            let density = min(scale, nativeScale * sampling, sqrt(1_000_000 / (size.width * size.height)))
+            let width = max(1, Int((size.width * density).rounded()))
+            let height = max(1, Int((size.height * density).rounded()))
+            let w = CGFloat(width), h = CGFloat(height)
+            let fill = max(w / sourceSize.width, h / sourceSize.height)
+            let neededMaxPixels = min(
+                maxPixels,
+                max(256, Int(ceil(max(sourceSize.width, sourceSize.height) * fill)))
+            )
+            guard let source = CGImageSourceCreateThumbnailAtIndex(provider, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: neededMaxPixels,
+                kCGImageSourceShouldCacheImmediately: false
+            ] as CFDictionary) else { return nil }
+
+            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                          bytesPerRow: 0, space: space,
+                                          bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.noneSkipFirst.rawValue)
+            else { return nil }
+            let actualFill = max(w / CGFloat(source.width), h / CGFloat(source.height))
+            let drawWidth = CGFloat(source.width) * actualFill, drawHeight = CGFloat(source.height) * actualFill
+            context.interpolationQuality = .high
+            // Core Graphics has its origin at the bottom, SwiftUI at the top.
+            context.draw(source, in: CGRect(x: (w - drawWidth) * anchor.x, y: (h - drawHeight) * (1 - anchor.y),
+                                            width: drawWidth, height: drawHeight))
+            guard let bitmap = context.makeImage() else { return nil }
+            let image = UIImage(cgImage: bitmap)
+            if bitmap.bytesPerRow * bitmap.height <= 4 * 1024 * 1024 { last = (key, image) }
+            return image
+        }
+    }
+
+    private static func pixelSize(from source: CGImageSource) -> CGSize {
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? CGFloat,
+              let height = properties[kCGImagePropertyPixelHeight] as? CGFloat else {
+            return .zero
+        }
+        let orientation = (properties[kCGImagePropertyOrientation] as? UInt32) ?? 1
+        let swapped = orientation >= 5 && orientation <= 8
+        return swapped ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
     }
 }
 

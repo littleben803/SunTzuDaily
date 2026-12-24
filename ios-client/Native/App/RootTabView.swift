@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftUI
 import Accessibility
 import SunTzuDailyCore
@@ -28,6 +29,7 @@ struct RootTabView: View {
     @State private var showsTodayPaywall = false
     @State private var todayPaywallSource: SunTzuEntry = .today
     @State private var pendingTodayDate: Date?
+    @State private var todayReviewSignal = 0
     @EnvironmentObject private var settings: AppSettingsLibrary
 
     private var canBrowseAllTodayCards: Bool {
@@ -64,6 +66,7 @@ struct RootTabView: View {
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {
+                CalendarReviewPolicy.recordVisit()
                 settings.reload()
                 refreshTodayAccess()
             }
@@ -188,7 +191,8 @@ struct RootTabView: View {
     private func todayPage() -> some View {
         TodayView(selectedDate: $selectedTodayDate, saved: savedCards,
                   routeRevision: routeRevision, dateAccess: todayAccess,
-                  onDateLimit: { requestTodayPaywall(for: $0, source: .today) })
+                  onDateLimit: { requestTodayPaywall(for: $0, source: .today) },
+                  reviewTriggerSignal: todayReviewSignal)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(theme.colors.paper.ignoresSafeArea())
     }
@@ -208,6 +212,9 @@ struct RootTabView: View {
         pendingTodayDate = nil
         if settings.hasFullAccess, let destination {
             showTodayDate(destination)
+        }
+        if CalendarReviewPolicy.hasPendingDelightMoment {
+            todayReviewSignal += 1
         }
     }
 
@@ -300,6 +307,7 @@ private struct YearbookView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.sunTzuTheme) private var theme
     @Environment(\.locale) private var locale
+    @Environment(\.requestReview) private var requestReview
     private enum Action {
         case chooseYear
         case showMonth(Int)
@@ -316,6 +324,7 @@ private struct YearbookView: View {
     @State private var showsYearPicker = false
     @State private var showsPaywall = false
     @State private var pendingAction: Action?
+    @State private var reviewTrigger = 0
 
     private var year: Int { (settings.hasFullAccess ? selectedYear : nil) ?? currentDate.year }
     private var month: Int { (settings.hasFullAccess ? selectedMonth : nil) ?? currentDate.month }
@@ -332,6 +341,17 @@ private struct YearbookView: View {
         .onChange(of: settings.hasFullAccess) { _, _ in refreshCurrentDate() }
         .fullScreenCover(isPresented: $showsPaywall, onDismiss: finishPaywall) {
             NavigationStack { paywall }
+        }
+        .task(id: reviewTrigger) {
+            guard reviewTrigger > 0,
+                  selectedItem == nil,
+                  !showsPaywall,
+                  UIDevice.current.userInterfaceIdiom == .phone else { return }
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled, selectedItem == nil, !showsPaywall else { return }
+            if CalendarReviewPolicy.claimIfEligible() {
+                requestReview()
+            }
         }
     }
 
@@ -353,7 +373,10 @@ private struct YearbookView: View {
                 .id("\(year)-\(month)")
             }
             if let selectedItem {
-                CatalogDetailOverlay(item: selectedItem) { self.selectedItem = nil }
+                CatalogDetailOverlay(item: selectedItem) {
+                    self.selectedItem = nil
+                    reviewTrigger += 1
+                }
                     .calendarScreen("yearbook_reading_detail")
                     .transition(.opacity).zIndex(4)
             }
@@ -476,6 +499,9 @@ private struct YearbookView: View {
         let action = pendingAction
         pendingAction = nil
         if settings.hasFullAccess, let action { perform(action) }
+        if selectedItem == nil, CalendarReviewPolicy.hasPendingDelightMoment {
+            reviewTrigger += 1
+        }
     }
 
     private func perform(_ action: Action) {
@@ -635,11 +661,15 @@ private struct CatalogCard: View {
 private struct WallpaperWorkshopView: View {
     @Environment(\.sunTzuTheme) private var theme
     @Environment(\.locale) private var locale
+    @Environment(\.requestReview) private var requestReview
     private enum Action {
         case layout(WallpaperLayout)
         case export(ArtworkPage, WallpaperLayout)
         case preview(position: Int)
     }
+
+    private static let freePreviewRange = -1...1
+    private static let freeBoundaryRange = -2...2
 
     // Position zero is the session anchor. Only lookup indices wrap.
     @Binding var position: Int
@@ -652,7 +682,7 @@ private struct WallpaperWorkshopView: View {
     @State private var pendingAction: Action?
     @State private var phoneLayout: WallpaperLayout = .original
     private var layout: WallpaperLayout {
-        get { settings.hasFullAccess ? (duoLayout?.wrappedValue ?? phoneLayout) : .original }
+        get { duoLayout?.wrappedValue ?? phoneLayout }
         nonmutating set {
             if let duoLayout { duoLayout.wrappedValue = newValue }
             else { phoneLayout = newValue }
@@ -672,6 +702,7 @@ private struct WallpaperWorkshopView: View {
     @State private var exportTask: Task<Void, Never>?
     @State private var exportError: String?
     @State private var shareRequest: ShareRequest?
+    @State private var reviewTrigger = 0
     // Keep the existing carousel limits, anchored on the current local day.
     @State private var items: [ArtworkPage] = AppCatalog.wallpaperPages
     private var selectedIndex: Int { items.isEmpty ? 0 : wrappedIndex(position) }
@@ -704,12 +735,24 @@ private struct WallpaperWorkshopView: View {
             items = AppCatalog.wallpaperPages
         }
         .onChange(of: settings.hasFullAccess, initial: true) { _, hasFullAccess in
-            if !hasFullAccess, !(-3...3).contains(position), pendingAction == nil {
+            if !hasFullAccess, !Self.freeBoundaryRange.contains(position), pendingAction == nil {
                 position = 0
             }
         }
         .fullScreenCover(isPresented: $showsPaywall, onDismiss: finishPaywall) {
             NavigationStack { paywall }
+        }
+        .task(id: reviewTrigger) {
+            guard reviewTrigger > 0,
+                  shareRequest == nil,
+                  !showsPaywall,
+                  exportTask == nil,
+                  UIDevice.current.userInterfaceIdiom == .phone else { return }
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled, shareRequest == nil, !showsPaywall, exportTask == nil else { return }
+            if CalendarReviewPolicy.claimDelightRequest() {
+                requestReview()
+            }
         }
         .overlay(alignment: .bottom) {
             if let toastMessage {
@@ -732,6 +775,8 @@ private struct WallpaperWorkshopView: View {
         .sheet(item: $shareRequest) { request in
             ActivityShareSheet(request: request) {
                 showToast(settings.text("已保存到相册", "Saved to Photos"))
+                CalendarReviewPolicy.markDelightMoment()
+                reviewTrigger += 1
             }
         }
         .alert(locale.calendarText("导出失败", "Export Failed"), isPresented: exportErrorBinding) {
@@ -935,13 +980,18 @@ private struct WallpaperWorkshopView: View {
         (index % items.count + items.count) % items.count
     }
 
+    private func isPreviewUnlocked(at target: Int) -> Bool {
+        settings.hasFullAccess || Self.freePreviewRange.contains(target)
+    }
+
     @ViewBuilder
     private func carouselCard(at target: Int, relativeIndex: Int) -> some View {
+        let unlocked = isPreviewUnlocked(at: target)
         let card = WallpaperPreview(page: items[wrappedIndex(target)], layout: layout, isActive: isActive,
-                                    locked: !settings.hasFullAccess,
+                                    locked: !unlocked,
                                     neighbors: [target - 1, target + 1].map { items[wrappedIndex($0)] })
             .equatable()
-        if settings.hasFullAccess {
+        if unlocked {
             if duoLayout != nil, target != position {
                 Button { moveCarousel(to: target) } label: { card }
                     .buttonStyle(SunTzuKeyStyle(.content))
@@ -962,7 +1012,7 @@ private struct WallpaperWorkshopView: View {
     }
 
     private func openLockedPreview(at target: Int) {
-        let selected = min(3, max(-3, target))
+        let selected = min(Self.freeBoundaryRange.upperBound, max(Self.freeBoundaryRange.lowerBound, target))
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
@@ -1001,13 +1051,15 @@ private struct WallpaperWorkshopView: View {
     private func finishScrolling() {
         guard let target = scrollTarget else { return }
         let origin = position
-        let destination = settings.hasFullAccess ? target : min(3, max(-3, target))
+        let destination = settings.hasFullAccess
+            ? target
+            : min(Self.freeBoundaryRange.upperBound, max(Self.freeBoundaryRange.lowerBound, target))
         if userScrollPending, !items.isEmpty, wrappedIndex(origin) != wrappedIndex(destination) {
             CalendarEvent.preview.log()
         }
         isScrolling = false
         if !settings.hasFullAccess {
-            let settled = min(3, max(-3, target))
+            let settled = min(Self.freeBoundaryRange.upperBound, max(Self.freeBoundaryRange.lowerBound, target))
             if settled != target {
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
@@ -1018,8 +1070,8 @@ private struct WallpaperWorkshopView: View {
             } else {
                 position = settled
             }
-            let enteredLockedBoundary = (-2...2).contains(origin) && !(-2...2).contains(settled)
-            let pushedPastLockedBoundary = userScrollPending && !(-2...2).contains(origin) && target != settled
+            let enteredLockedBoundary = Self.freePreviewRange.contains(origin) && !Self.freePreviewRange.contains(settled)
+            let pushedPastLockedBoundary = userScrollPending && !Self.freePreviewRange.contains(origin) && target != settled
             if (enteredLockedBoundary || pushedPastLockedBoundary), pendingAction == nil {
                 requestPaywall(.preview(position: settled))
             }
@@ -1058,9 +1110,14 @@ private struct WallpaperWorkshopView: View {
         pendingAction = nil
         if settings.hasFullAccess {
             switch action {
-            case .layout(let candidate): selectLayout(candidate)
-            case .export(let page, let layout): performExport(page, layout: layout)
-            case .preview(let target): moveCarousel(to: target)
+            case .layout(let candidate):
+                selectLayout(candidate)
+                if CalendarReviewPolicy.hasPendingDelightMoment { reviewTrigger += 1 }
+            case .export(let page, let layout):
+                performExport(page, layout: layout)
+            case .preview(let target):
+                moveCarousel(to: target)
+                if CalendarReviewPolicy.hasPendingDelightMoment { reviewTrigger += 1 }
             }
         }
     }
@@ -1087,8 +1144,7 @@ private struct WallpaperWorkshopView: View {
         HStack(spacing: theme.metrics.inset) {
             ForEach(WallpaperLayout.allCases) { candidate in
                 Button {
-                    if settings.hasFullAccess { selectLayout(candidate) }
-                    else { requestPaywall(.layout(candidate)) }
+                    selectLayout(candidate)
                 } label: {
                     Text(candidate.title(locale: locale)).frame(maxWidth: .infinity)
                 }
