@@ -3,6 +3,8 @@ import Foundation
 /// IDs are annual, so a card appears at most once even after a year changes.
 /// The year preserves the original date (including February 29) for display.
 public struct SavedCards: Equatable, Sendable {
+    public static let freeLimit = 5
+
     public struct Entry: Codable, Equatable, Identifiable, Sendable {
         public let id: String
         public let year: Int
@@ -22,6 +24,10 @@ public struct SavedCards: Equatable, Sendable {
 
     public func contains(_ id: String) -> Bool {
         entries.contains { $0.id == id }
+    }
+
+    public func canSave(id: String, hasFullAccess: Bool) -> Bool {
+        hasFullAccess || contains(id) || entries.count < Self.freeLimit
     }
 
     public mutating func set(_ saved: Bool, id: String, year: Int) {

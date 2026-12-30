@@ -4,12 +4,18 @@ import Accessibility
 import SunTzuDailyCore
 import UIKit
 
+extension EnvironmentValues {
+    @Entry var dailyReminderOffer: Binding<Bool> = .constant(false)
+}
+
 struct RootTabView: View {
     var reportsTab = true
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.sunTzuTheme) private var theme
+    @Environment(\.requestReview) private var requestReview
     @State private var selection: SunTzuTab = .today
+    @State private var showsYearbook = false
     // Keep the pushed collection when rotating between tab bar and sidebar layouts.
     @State private var settingsPath: [AppSettingsView.Destination] = []
     @AppStorage("suntzudaily.savedCards.v2") private var savedData = Data()
@@ -27,9 +33,14 @@ struct RootTabView: View {
     @State private var selectedTodayDate = TodayCardAccess().today
     @State private var routeRevision = 0
     @State private var showsTodayPaywall = false
+    @State private var showsReminderOffer = false
     @State private var todayPaywallSource: SunTzuEntry = .today
     @State private var pendingTodayDate: Date?
+    @State private var pendingSaveItem: CatalogItem?
     @State private var todayReviewSignal = 0
+    @State private var comicReviewSignal = 0
+    @State private var unlockToast: String?
+    @State private var unlockToastRevision = 0
     @EnvironmentObject private var settings: AppSettingsLibrary
 
     private var canBrowseAllTodayCards: Bool {
@@ -40,10 +51,16 @@ struct RootTabView: View {
     private var comicPaywallSource: SunTzuEntry {
         switch selection {
         case .today: .todayComic
-        case .yearbook: .yearbookComic
+        case .playbook: showsYearbook ? .yearbookComic : .playbookComic
         case .settings: .favoritesComic
         default: .comicLibrary
         }
+    }
+
+    private var tabScreen: String {
+        if selection == .library { return "comics" }
+        if selection == .playbook && showsYearbook { return "yearbook" }
+        return selection.rawValue
     }
 
     var body: some View {
@@ -51,10 +68,8 @@ struct RootTabView: View {
             GeometryReader { geometry in
                 if hingeIsOpen {
                     duoNavigation(size: geometry.size)
-                } else if horizontalSizeClass == .regular {
-                    iPadNavigation
                 } else {
-                    compactTabs
+                    adaptiveTabs
                 }
             }
             .background {
@@ -63,6 +78,24 @@ struct RootTabView: View {
                         .allowsHitTesting(false)
                 }
             }
+        }
+        .environment(\.dailyReminderOffer, $showsReminderOffer)
+        .alert(settings.text("开启每日一策提醒？", "Get a daily strategy reminder?"),
+               isPresented: $showsReminderOffer) {
+            Button(settings.text("开启提醒", "Enable Reminders")) {
+                let time = ReadingProgressStore.reminderTime()
+                Task {
+                    _ = await DailyReminderManager.shared.enableReminder(
+                        hour: time.hour, minute: time.minute, languageCode: settings.languageCode
+                    )
+                }
+            }
+            Button(settings.text("暂不开启", "Not Now"), role: .cancel) {}
+        } message: {
+            let time = ReadingProgressStore.reminderTime()
+            let clock = String(format: "%02d:%02d", time.hour, time.minute)
+            Text(settings.text("每天 \(clock) 收到一则兵法金句，轻点通知直达今日卡片。可在设置中调整时间。",
+                               "Get a quote at \(clock) every day. Tap the notification to open today’s card. You can change the time in Settings."))
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {
@@ -74,9 +107,49 @@ struct RootTabView: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in refreshTodayAccess() }
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in refreshTodayAccess() }
         .onChange(of: canBrowseAllTodayCards) { _, _ in refreshTodayAccess() }
-        .calendarScreen(selection == .library ? "comics" : selection.rawValue, visible: reportsTab)
+        .calendarScreen(tabScreen, visible: reportsTab)
+        .onChange(of: selection) { _, tab in
+            if tab != .playbook { showsYearbook = false }
+        }
         .onOpenURL(perform: openRoute)
-        .comicReader(hasFullAccess: { [settings] in settings.hasFullAccess }) {
+        .onReceive(NotificationCenter.default.publisher(for: .sunTzuOpenRouteURL)) { note in
+            if let url = note.object as? URL { openRoute(url) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .sunTzuFullAccessUnlocked)) { _ in
+            unlockToast = settings.text("全本兵法已启封 · 366 策与 49 篇漫画永久归你所有",
+                                        "Full Access Unlocked · All 366 strategies & 49 comics are yours forever")
+            unlockToastRevision += 1
+        }
+        .overlay(alignment: .top) {
+            if let unlockToast {
+                SunTzuToast(unlockToast)
+                    .padding(.horizontal, theme.metrics.padding)
+                    .padding(.top, theme.metrics.padding)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .allowsHitTesting(false)
+            }
+        }
+        .task(id: unlockToastRevision) {
+            guard unlockToast != nil else { return }
+            do { try await Task.sleep(for: .seconds(3.2)) } catch { return }
+            withAnimation(theme.reduceMotion ? nil : .easeOut(duration: theme.motion.fadeDuration)) { unlockToast = nil }
+        }
+        .task(id: comicReviewSignal) {
+            guard comicReviewSignal > 0, scenePhase == .active else { return }
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled, scenePhase == .active, !showsReminderOffer else { return }
+            if CalendarReviewPolicy.claimDelightRequest() {
+                requestReview()
+            }
+        }
+        .comicReader(
+            hasFullAccess: { [settings] in settings.hasFullAccess },
+            onChapterCompleted: { _ in
+                CalendarReviewPolicy.markPostPurchaseExperienceCompleted()
+                CalendarReviewPolicy.markDelightMoment()
+                comicReviewSignal += 1
+            }
+        ) {
             NavigationStack { LifetimePaywallView(entry: comicPaywallSource) }
         }
         .fullScreenCover(isPresented: $showsTodayPaywall, onDismiss: finishTodayPaywall) {
@@ -87,30 +160,23 @@ struct RootTabView: View {
         .preferredColorScheme(theme.navigation.scheme)
     }
 
-    private var compactTabs: some View {
-        VStack(spacing: theme.metrics.small) {
-            TabView(selection: $selection) {
-                todayPage().tag(SunTzuTab.today).toolbar(.hidden, for: .tabBar)
-                ComicShelf().tag(SunTzuTab.library).toolbar(.hidden, for: .tabBar)
-                WallpaperWorkshopView(position: $wallpaperPosition, isActive: selection == .wallpaper)
-                    .tag(SunTzuTab.wallpaper).toolbar(.hidden, for: .tabBar)
-                YearbookView().tag(SunTzuTab.yearbook).toolbar(.hidden, for: .tabBar)
-                settingsPage.tag(SunTzuTab.settings).toolbar(.hidden, for: .tabBar)
-            }
-            SunTzuTabBar(selection: $selection)
-                .padding(.horizontal, theme.metrics.margin)
-                .padding(.bottom, theme.metrics.small)
-        }
-        .background(theme.colors.paper.ignoresSafeArea())
-    }
-
-    private var iPadNavigation: some View {
-        HStack(spacing: theme.metrics.gap) {
-            capsuleTabs
-            selectedPage(usesTabletLayout: true)
+    private var adaptiveTabs: some View {
+        let sidebar = horizontalSizeClass == .regular
+        let layout = sidebar
+            ? AnyLayout(HStackLayout(spacing: theme.metrics.gap))
+            : AnyLayout(VStackLayout(spacing: theme.metrics.small))
+        // Keep the presenting pages alive when rotation moves the tab bar.
+        return layout {
+            if sidebar { capsuleTabs }
+            tabPages(expandsPreview: sidebar)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if !sidebar {
+                SunTzuTabBar(selection: $selection)
+                    .padding(.horizontal, theme.metrics.margin)
+                    .padding(.bottom, theme.metrics.small)
+            }
         }
-        .padding(.leading, theme.metrics.inset)
+        .padding(.leading, sidebar ? theme.metrics.inset : 0)
         .background(theme.colors.paper.ignoresSafeArea())
     }
 
@@ -130,22 +196,8 @@ struct RootTabView: View {
                 .padding(.top, theme.metrics.gutter)
                 .padding(.leading, theme.metrics.gap)
                 .frame(maxHeight: .infinity, alignment: .top)
-            Group {
-                if selection == .today {
-                    todayPage()
-                } else if selection == .yearbook {
-                    YearbookView(duoDetail: $duoDetailItem)
-                } else if selection == .wallpaper {
-                    WallpaperWorkshopView(
-                        position: $wallpaperPosition,
-                        duoLayout: $duoWallpaperLayout,
-                        expandsPreview: size.height > size.width
-                    )
-                } else {
-                    selectedPage()
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            tabPages(expandsPreview: size.height > size.width)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(theme.colors.paper.ignoresSafeArea())
         .accessibilityHidden(duoDetailItem != nil)
@@ -154,6 +206,8 @@ struct RootTabView: View {
             if let item = duoDetailItem {
                 CatalogDetailOverlay(
                     item: item,
+                    saved: savedCards,
+                    onSaveLimit: requestSaveLimitPaywall,
                     close: { duoDetailItem = nil }
                 )
                 .calendarScreen("yearbook_reading_detail")
@@ -166,15 +220,28 @@ struct RootTabView: View {
         .onDisappear { duoDetailItem = nil }
     }
 
-    @ViewBuilder
-    private func selectedPage(usesTabletLayout: Bool = false) -> some View {
-        switch selection {
-        case .today:
+    // Keep the same five tab identities in both the bottom-bar and sidebar layouts.
+    // Mount each expensive subtree on its first selection, then let TabView manage visibility.
+    private func tabPages(expandsPreview: Bool) -> some View {
+        TabView(selection: $selection) {
             todayPage()
-        case .library: ComicShelf()
-        case .wallpaper: WallpaperWorkshopView(position: $wallpaperPosition, expandsPreview: usesTabletLayout)
-        case .yearbook: YearbookView()
-        case .settings: settingsPage
+                .tag(SunTzuTab.today).toolbar(.hidden, for: .tabBar)
+            LazyTabPage(active: selection == .library) { ComicShelf() }
+                .tag(SunTzuTab.library).toolbar(.hidden, for: .tabBar)
+            LazyTabPage(active: selection == .playbook) {
+                PlaybookView(showsYearbook: $showsYearbook, isActive: selection == .playbook,
+                             savedCards: savedCards, todayAccess: todayAccess, onSaveLimit: requestSaveLimitPaywall,
+                             duoDetail: hingeIsOpen ? $duoDetailItem : nil)
+            }
+            .tag(SunTzuTab.playbook).toolbar(.hidden, for: .tabBar)
+            LazyTabPage(active: selection == .wallpaper) {
+                WallpaperWorkshopView(position: $wallpaperPosition,
+                                      duoLayout: hingeIsOpen ? $duoWallpaperLayout : nil,
+                                      isActive: selection == .wallpaper, expandsPreview: expandsPreview)
+            }
+            .tag(SunTzuTab.wallpaper).toolbar(.hidden, for: .tabBar)
+            LazyTabPage(active: selection == .settings) { settingsPage }
+                .tag(SunTzuTab.settings).toolbar(.hidden, for: .tabBar)
         }
     }
 
@@ -192,6 +259,7 @@ struct RootTabView: View {
         TodayView(selectedDate: $selectedTodayDate, saved: savedCards,
                   routeRevision: routeRevision, dateAccess: todayAccess,
                   onDateLimit: { requestTodayPaywall(for: $0, source: .today) },
+                  onSaveLimit: requestSaveLimitPaywall,
                   reviewTriggerSignal: todayReviewSignal)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(theme.colors.paper.ignoresSafeArea())
@@ -199,6 +267,12 @@ struct RootTabView: View {
 
     private var todayPaywall: some View {
         LifetimePaywallView(entry: todayPaywallSource)
+    }
+
+    private func requestSaveLimitPaywall(for item: CatalogItem) {
+        if !showsTodayPaywall { todayPaywallSource = .favoritesLimit }
+        pendingSaveItem = item
+        showsTodayPaywall = true
     }
 
     private func requestTodayPaywall(for date: Date, source: SunTzuEntry) {
@@ -209,9 +283,16 @@ struct RootTabView: View {
 
     private func finishTodayPaywall() {
         let destination = pendingTodayDate
+        let saveItem = pendingSaveItem
         pendingTodayDate = nil
-        if settings.hasFullAccess, let destination {
-            showTodayDate(destination)
+        pendingSaveItem = nil
+        if settings.hasFullAccess {
+            if let destination {
+                showTodayDate(destination)
+            }
+            if let saveItem {
+                savedCards.wrappedValue.set(true, id: saveItem.page.id, year: saveItem.date.year)
+            }
         }
         if CalendarReviewPolicy.hasPendingDelightMoment {
             todayReviewSignal += 1
@@ -265,26 +346,50 @@ struct RootTabView: View {
     }
 }
 
-struct CatalogItem: Identifiable {
+private struct LazyTabPage<Content: View>: View {
+    let active: Bool
+    @ViewBuilder let content: () -> Content
+    @State private var visited = false
+
+    var body: some View {
+        if active || visited {
+            content().onAppear { visited = true }
+        } else {
+            Color.clear
+        }
+    }
+}
+
+struct CatalogItem: Identifiable, Sendable {
     let date: CalendarDate
     let page: ArtworkPage
     var id: String { "\(date.year)-\(date.month)-\(date.day)-\(page.id)" }
 }
 
+@MainActor
 enum AppCatalog {
+    private static var lastYear: (year: Int, items: [CatalogItem])?
+
+    private static var wallpaperDeck: (day: CalendarDate, pages: [ArtworkPage])?
+
     static var wallpaperPages: [ArtworkPage] {
         let pages = DailyArtworkCatalog.pages
-        guard let day = try? CalendarDate.localDate(),
-              let start = pages.firstIndex(where: { $0.month == day.month && $0.day == day.day })
-        else { return pages }
-        return Array(pages[start...] + pages[..<start])
+        guard let day = try? CalendarDate.localDate() else { return pages }
+        if let wallpaperDeck, wallpaperDeck.day == day { return wallpaperDeck.pages }
+        guard let start = pages.firstIndex(where: { $0.month == day.month && $0.day == day.day }) else { return pages }
+        let ordered = Array(pages[start...] + pages[..<start])
+        wallpaperDeck = (day, ordered)
+        return ordered
     }
 
     static func items(year: Int) -> [CatalogItem] {
-        DailyArtworkCatalog.pages.compactMap { page in
+        if let lastYear, lastYear.year == year { return lastYear.items }
+        let items = DailyArtworkCatalog.pages.compactMap { page -> CatalogItem? in
             guard let date = try? CalendarDate(year: year, month: page.month, day: page.day) else { return nil }
             return CatalogItem(date: date, page: page)
         }
+        lastYear = (year, items)
+        return items
     }
 
 }
@@ -303,8 +408,11 @@ struct ScreenTitle: View {
     }
 }
 
-private struct YearbookView: View {
+private struct PlaybookView: View {
+    @Environment(\.dailyReminderOffer) private var reminderOffer
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Binding var showsYearbook: Bool
+    let isActive: Bool
     @Environment(\.sunTzuTheme) private var theme
     @Environment(\.locale) private var locale
     @Environment(\.requestReview) private var requestReview
@@ -314,6 +422,9 @@ private struct YearbookView: View {
         case openDetail(CatalogItem)
     }
 
+    let savedCards: Binding<SavedCards>
+    let todayAccess: TodayCardAccess
+    let onSaveLimit: (CatalogItem) -> Void
     var duoDetail: Binding<CatalogItem?>? = nil
     @EnvironmentObject private var settings: AppSettingsLibrary
     @Environment(\.scenePhase) private var scenePhase
@@ -322,16 +433,18 @@ private struct YearbookView: View {
     @State private var selectedMonth: Int?
     @State private var selectedItem: CatalogItem?
     @State private var showsYearPicker = false
+    @State private var showsFavorites = false
     @State private var showsPaywall = false
     @State private var pendingAction: Action?
     @State private var reviewTrigger = 0
+    @State private var readCardIDs: Set<String> = []
 
     private var year: Int { (settings.hasFullAccess ? selectedYear : nil) ?? currentDate.year }
     private var month: Int { (settings.hasFullAccess ? selectedMonth : nil) ?? currentDate.month }
 
     var body: some View {
         GeometryReader { viewport in
-            page(size: viewport.size)
+            page(viewport: viewport.size)
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active { refreshCurrentDate() }
@@ -342,38 +455,85 @@ private struct YearbookView: View {
         .fullScreenCover(isPresented: $showsPaywall, onDismiss: finishPaywall) {
             NavigationStack { paywall }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .sunTzuReadingProgressDidChange)) { _ in
+            readCardIDs = ReadingProgressStore.readCardIDs()
+        }
+        .onAppear {
+            readCardIDs = ReadingProgressStore.readCardIDs()
+        }
         .task(id: reviewTrigger) {
             guard reviewTrigger > 0,
                   selectedItem == nil,
-                  !showsPaywall,
-                  UIDevice.current.userInterfaceIdiom == .phone else { return }
+                  !showsFavorites,
+                  !showsPaywall else { return }
             try? await Task.sleep(for: .seconds(1.2))
-            guard !Task.isCancelled, selectedItem == nil, !showsPaywall else { return }
+            guard !Task.isCancelled, selectedItem == nil, !showsFavorites, !showsPaywall, !reminderOffer.wrappedValue else { return }
             if CalendarReviewPolicy.claimIfEligible() {
                 requestReview()
             }
         }
     }
 
-    private func page(size: CGSize) -> some View {
-        let layout = ArtworkCardLayout(viewport: size, regular: horizontalSizeClass == .regular,
-                                       theme: theme, landscapeColumns: duoDetail == nil ? 4 : 3)
+    private func sectionButton(_ yearbook: Bool) -> some View {
+        let active = yearbook == showsYearbook
+        let name = yearbook ? locale.calendarText("年度册", "Yearbook") : SunTzuTab.playbook.title(locale)
+        return Button {
+            guard !active else { return }
+            showsYearbook = yearbook
+            CalendarEvent.playbookSection.log(["section": yearbook ? "yearbook" : "playbook"])
+        } label: {
+            Text(name)
+                .font(theme.type.heading)
+                .foregroundStyle(active ? theme.colors.ink : theme.colors.secondary)
+                .frame(minHeight: theme.metrics.hit)
+                .overlay(alignment: .bottom) {
+                    if active {
+                        Capsule().fill(theme.colors.premium).frame(width: 36, height: 3)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? [.isSelected, .isHeader] : .isHeader)
+        .accessibilityIdentifier(yearbook ? "playbook.yearbook" : "playbook.home")
+    }
+
+    private func page(viewport: CGSize) -> some View {
+        let favoritesLayout = ArtworkCardLayout(viewport: viewport, regular: horizontalSizeClass == .regular,
+                                                theme: theme, landscapeColumns: duoDetail == nil ? 4 : 3)
         return ZStack {
             theme.colors.paper.ignoresSafeArea()
             VStack(spacing: theme.metrics.gap) {
-                ScreenTitle(title: SunTzuTab.yearbook.title(locale))
-                picker
-                YearbookMonthGrid(year: year, month: month, layout: layout,
-                                  isDetailUnlocked: isDetailUnlocked) { item in
-                    request(.openDetail(item))
+                ZStack {
+                    HStack(spacing: theme.metrics.margin * 2) {
+                        sectionButton(false)
+                        sectionButton(true)
+                    }
+                    HStack {
+                        Spacer()
+                        Button { showsFavorites = true } label: {
+                            Image(systemName: savedCards.wrappedValue.entries.isEmpty ? theme.icons.favorite : theme.icons.saved)
+                                .font(theme.type.symbol(size: 18, weight: .medium))
+                                .foregroundStyle(savedCards.wrappedValue.entries.isEmpty ? theme.colors.ink : theme.colors.premium)
+                                .frame(width: theme.metrics.hit, height: theme.metrics.hit)
+                        }
+                        .buttonStyle(SunTzuKeyStyle())
+                        .accessibilityLabel(settings.favoritesTitle)
+                        .accessibilityIdentifier("playbook.favorites")
+                    }
                 }
-                // Let card shadows extend into the gap below the month picker.
-                .padding(.top, -theme.metrics.gap)
-                // Each month starts at the top with a fresh lazy layout.
-                .id("\(year)-\(month)")
+                .padding(.horizontal, theme.metrics.gutter)
+                .padding(.top, theme.metrics.fine)
+                if showsYearbook {
+                    yearbook(viewport: viewport)
+                } else {
+                    StrategySearchView(year: year, isActive: isActive, savedCards: savedCards,
+                                       todayAccess: todayAccess, readIDs: readCardIDs,
+                                       onReviewOpportunity: { reviewTrigger += 1 })
+                }
             }
             if let selectedItem {
-                CatalogDetailOverlay(item: selectedItem) {
+                CatalogDetailOverlay(item: selectedItem, saved: savedCards, onSaveLimit: onSaveLimit,
+                                     onShared: { reviewTrigger += 1 }) {
                     self.selectedItem = nil
                     reviewTrigger += 1
                 }
@@ -381,7 +541,52 @@ private struct YearbookView: View {
                     .transition(.opacity).zIndex(4)
             }
         }
+        .sheet(isPresented: $showsFavorites, onDismiss: { reviewTrigger += 1 }) {
+            NavigationStack {
+                FavoritesView(saved: savedCards, access: todayAccess, cardLayout: favoritesLayout,
+                              onClose: { showsFavorites = false })
+                    .calendarScreen("favorites")
+            }
+            .environment(\.locale, Locale(identifier: settings.languageCode))
+        }
         .animation(theme.reduceMotion ? nil : .easeInOut(duration: theme.motion.snapDuration), value: selectedItem?.id)
+    }
+
+    private func yearbook(viewport: CGSize) -> some View {
+        let layout = ArtworkCardLayout(viewport: viewport, regular: horizontalSizeClass == .regular, theme: theme)
+        let items = AppCatalog.items(year: year)
+        return VStack(spacing: theme.metrics.gap) {
+            picker
+            yearbookProgressStrip(items)
+            YearbookMonthGrid(layout: layout, items: items.filter { $0.date.month == month },
+                              readCardIDs: readCardIDs, isDetailUnlocked: isDetailUnlocked) { item in
+                request(.openDetail(item))
+            }
+            .padding(.top, -theme.metrics.gap)
+            .id("\(year)-\(month)")
+        }
+    }
+
+    private func yearbookProgressStrip(_ items: [CatalogItem]) -> some View {
+        let readCount = items.filter { readCardIDs.contains($0.page.id) }.count
+        let streak = ReadingProgressStore.currentStreak()
+        return HStack(spacing: theme.metrics.gap) {
+            Text(locale.calendarText("已研读 \(readCount)/\(items.count) 策", "\(readCount)/\(items.count) strategies read"))
+                .font(theme.type.caption)
+                .foregroundStyle(theme.colors.secondary)
+            if streak > 0 {
+                Text("·")
+                    .font(theme.type.caption)
+                    .foregroundStyle(theme.colors.secondary.opacity(0.6))
+                    .accessibilityHidden(true)
+                Text(locale.calendarText("连续 \(streak) 天", "\(streak)-day streak"))
+                    .font(theme.type.caption)
+                    .foregroundStyle(theme.colors.accent)
+            }
+            Spacer(minLength: 0)
+        }
+        .lineLimit(1)
+        .padding(.horizontal, theme.metrics.padding)
     }
 
     private var picker: some View {
@@ -403,33 +608,38 @@ private struct YearbookView: View {
             .accessibilityLabel(locale.calendarText("选择年份，当前\(String(year))年", "Choose year, current year \(year)"))
             .accessibilityHint(settings.hasFullAccess ? "" : settings.text("打开解锁选项", "Opens unlock options"))
             .popover(isPresented: $showsYearPicker) { yearPicker }
-            SunTzuDivider(.year)
-            ScrollViewReader { reader in
-                ScrollView(.horizontal) {
-                    HStack(spacing: theme.metrics.gap) {
-                        ForEach(1...12, id: \.self) { value in
-                            Button { request(.showMonth(value)) } label: {
-                                theme.type.dateText(locale.calendarMonth(value), role: .action)
-                                    .frame(minWidth: theme.metrics.hit, minHeight: theme.metrics.hit)
-                            }
-                            .buttonStyle(SunTzuKeyStyle(selected: value == month))
-                            .accessibilityAddTraits(value == month ? .isSelected : [])
-                            .id(value)
+            Spacer(minLength: 0)
+            monthStep(-1)
+            Menu {
+                ForEach(1...12, id: \.self) { value in
+                    Button { request(.showMonth(value)) } label: {
+                        if value == month {
+                            Label(locale.calendarMonth(value), systemImage: theme.icons.check)
+                        } else {
+                            Text(locale.calendarMonth(value))
                         }
                     }
-                    .padding(theme.metrics.small)
                 }
-                .scrollIndicators(.hidden)
-                .onAppear { reader.scrollTo(month, anchor: .center) }
-                .onChange(of: year) { _, _ in reader.scrollTo(month, anchor: .center) }
-                .onChange(of: month) { _, value in
-                    withAnimation(theme.reduceMotion ? nil : .easeOut(duration: theme.motion.selectionDuration)) { reader.scrollTo(value, anchor: .center) }
-                }
+            } label: {
+                Text(locale.calendarMonth(month))
+                    .font(theme.type.subtitle)
+                    .foregroundStyle(theme.colors.ink)
+                    .frame(minWidth: theme.metrics.hit, minHeight: theme.metrics.hit)
             }
-            .frame(height: theme.metrics.tabHeight)
+            .accessibilityIdentifier("yearbook.month")
+            monthStep(1)
         }
         .padding(.horizontal, theme.metrics.gutter)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    private func monthStep(_ delta: Int) -> some View {
+        Button { request(.showMonth((month - 1 + delta + 12) % 12 + 1)) } label: {
+            Image(systemName: delta < 0 ? theme.icons.back : theme.icons.more)
+        }
+        .buttonStyle(SunTzuKeyStyle())
+        .accessibilityLabel(delta < 0 ? settings.text("上个月", "Previous month") : settings.text("下个月", "Next month"))
+        .accessibilityIdentifier(delta < 0 ? "yearbook.previous" : "yearbook.next")
     }
 
     private var yearPicker: some View {
@@ -474,8 +684,14 @@ private struct YearbookView: View {
         return LifetimePaywallView(entry: entry)
     }
 
-    private func isDetailUnlocked(_ date: CalendarDate) -> Bool {
-        settings.hasFullAccess || (date.year == currentDate.year && date.month == currentDate.month && date.day <= 2)
+    private func isDetailUnlocked(_ item: CatalogItem) -> Bool {
+        if settings.hasFullAccess { return true }
+        if savedCards.wrappedValue.contains(item.page.id) { return true }
+        if let foundationDate = item.date.foundationDate,
+           todayAccess.allows(foundationDate, hasFullAccess: false) {
+            return true
+        }
+        return item.date.year == currentDate.year && item.date.month == currentDate.month && item.date.day <= 2
     }
 
     private func request(_ action: Action) {
@@ -483,7 +699,7 @@ private struct YearbookView: View {
         switch action {
         case .showMonth(let value) where value == month:
             return
-        case .openDetail(let item) where isDetailUnlocked(item.date):
+        case .openDetail(let item) where isDetailUnlocked(item):
             perform(action)
         default:
             if settings.hasFullAccess {
@@ -524,7 +740,7 @@ private struct YearbookView: View {
         if let date = try? CalendarDate.localDate(), date != currentDate { currentDate = date }
         if !settings.hasFullAccess {
             showsYearPicker = false
-            if let item = duoDetail?.wrappedValue ?? selectedItem, !isDetailUnlocked(item.date) {
+            if let item = duoDetail?.wrappedValue ?? selectedItem, !isDetailUnlocked(item) {
                 duoDetail?.wrappedValue = nil
                 selectedItem = nil
             }
@@ -533,20 +749,64 @@ private struct YearbookView: View {
 }
 
 private struct YearbookMonthGrid: View {
-    let year: Int
-    let month: Int
+    @Environment(\.sunTzuTheme) private var theme
+    @Environment(\.locale) private var locale
     let layout: ArtworkCardLayout
-    let isDetailUnlocked: (CalendarDate) -> Bool
+    let items: [CatalogItem]
+    let readCardIDs: Set<String>
+    let isDetailUnlocked: (CatalogItem) -> Bool
     let openDetail: (CatalogItem) -> Void
-    @State private var items: [CatalogItem] = []
 
     var body: some View {
-        ArtworkCardGrid(items: items, layout: layout, identifier: "yearbook",
-                        isUnlocked: { isDetailUnlocked($0.date) }, openDetail: openDetail)
-            .task {
-                guard items.isEmpty else { return }
-                items = AppCatalog.items(year: year).filter { $0.date.month == month }
+        let m = theme.metrics
+        let columns = Array(repeating: GridItem(.flexible(), spacing: m.gap, alignment: .top),
+                            count: layout.columnCount)
+        return ScrollView {
+            LazyVGrid(columns: columns, spacing: m.inset) {
+                ForEach(items) { item in
+                    card(item)
+                }
             }
+            .padding(m.inset)
+        }
+    }
+
+    private func card(_ item: CatalogItem) -> some View {
+        let m = theme.metrics
+        let unlocked = isDetailUnlocked(item)
+        return Button { openDetail(item) } label: {
+            VStack(spacing: m.fine) {
+                yearbookFace(item, unlocked: unlocked)
+                HStack(spacing: m.fine) {
+                    if unlocked && readCardIDs.contains(item.page.id) {
+                        Image(systemName: theme.icons.check)
+                            .foregroundStyle(theme.colors.accent)
+                            .accessibilityLabel(locale.calendarText("已读", "Read"))
+                    }
+                    Text(item.page.strategy.localizedTitle(locale))
+                        .foregroundStyle(theme.colors.ink)
+                        .lineLimit(locale.calendarIsChinese ? 1 : 2, reservesSpace: true)
+                        .minimumScaleFactor(0.85)
+                }
+                .font(theme.type.caption)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(SunTzuKeyStyle(.content))
+        .accessibilityHint(unlocked ? "" : locale.calendarText("打开解锁选项", "Opens unlock options"))
+        .accessibilityIdentifier("yearbook.card." + item.page.id)
+    }
+
+    private func yearbookFace(_ item: CatalogItem, unlocked: Bool) -> some View {
+        let radius = theme.metrics.keyRadius
+        let image = CatalogCard(item: item, locked: !unlocked, next: nil, nextLocked: false)
+            .aspectRatio(layout.faceRatio, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .accessibilityHidden(!unlocked)
+        return Group {
+            if unlocked { image } else { image.modifier(SunTzuLockedPreview(cornerRadius: radius)) }
+        }
+        .shadow(color: theme.colors.contact, radius: theme.controls.blur, y: theme.controls.lift)
     }
 }
 
@@ -556,6 +816,7 @@ struct ArtworkCardGrid: View {
     let items: [CatalogItem]
     let layout: ArtworkCardLayout
     let identifier: String
+    var readIDs: Set<String> = []
     let isUnlocked: (CatalogItem) -> Bool
     var removeFromSaved: ((CatalogItem) -> Void)? = nil
     let openDetail: (CatalogItem) -> Void
@@ -595,7 +856,17 @@ struct ArtworkCardGrid: View {
             if locked {
                 face.modifier(SunTzuLockedPreview(cornerRadius: theme.metrics.compactCardRadius))
             } else {
-                face
+                face.overlay(alignment: .topTrailing) {
+                    if readIDs.contains(item.page.id) {
+                        Text(settings.text("已读", "Read"))
+                            .font(theme.type.label)
+                            .foregroundStyle(theme.colors.onPrimary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(theme.colors.accent.opacity(0.86), in: Capsule())
+                            .padding(theme.metrics.small)
+                    }
+                }
             }
         }
         .buttonStyle(SunTzuKeyStyle(.card))
@@ -663,7 +934,6 @@ private struct WallpaperWorkshopView: View {
     @Environment(\.locale) private var locale
     @Environment(\.requestReview) private var requestReview
     private enum Action {
-        case layout(WallpaperLayout)
         case export(ArtworkPage, WallpaperLayout)
         case preview(position: Int)
     }
@@ -698,11 +968,12 @@ private struct WallpaperWorkshopView: View {
     @State private var layoutAnimationRevision = 0
     @State private var toastMessage: String?
     @State private var toastRevision = 0
-    @State private var showsExportUnavailableNotice = false
     @State private var exportTask: Task<Void, Never>?
     @State private var exportError: String?
     @State private var shareRequest: ShareRequest?
     @State private var reviewTrigger = 0
+    @AppStorage(ReadingProgressStore.freeWallpaperGiftUsedKey) private var freeGiftUsed = false
+    private var hasFreeGift: Bool { !freeGiftUsed }
     // Keep the existing carousel limits, anchored on the current local day.
     @State private var items: [ArtworkPage] = AppCatalog.wallpaperPages
     private var selectedIndex: Int { items.isEmpty ? 0 : wrappedIndex(position) }
@@ -715,18 +986,44 @@ private struct WallpaperWorkshopView: View {
                 layoutPicker
                 carousel
                     .padding(.bottom, expandsPreview && duoLayout == nil ? theme.metrics.padding : 0)
-                Button(action: exportWallpaper) {
-                    Group {
-                        if exportTask != nil {
-                            SunTzuProgress().accessibilityLabel(locale.calendarText("正在生成高清壁纸", "Generating HD wallpaper"))
-                        } else {
-                            Text(locale.calendarText("导出高清壁纸", "Export HD Wallpaper")).font(theme.type.subtitle)
-                        }
+                VStack(spacing: theme.metrics.tight) {
+                    let currentUnlocked = isPreviewUnlocked(at: position)
+                    let canUseFreeGiftNow = !settings.hasFullAccess && hasFreeGift && currentUnlocked
+                    let exportLabel: String = if canUseFreeGiftNow {
+                        locale.calendarText("免费导出首张高清壁纸", "Export Your 1 Free HD Wallpaper")
+                    } else if !settings.hasFullAccess && !currentUnlocked {
+                        locale.calendarText("解锁并导出高清壁纸", "Unlock & Export HD Wallpaper")
+                    } else {
+                        locale.calendarText("导出高清壁纸", "Export HD Wallpaper")
                     }
-                    .foregroundStyle(theme.colors.accent)
-                    .frame(maxWidth: .infinity, minHeight: theme.metrics.tabHeight)
+                    Button(action: exportWallpaper) {
+                        Group {
+                            if exportTask != nil {
+                                SunTzuProgress().accessibilityLabel(locale.calendarText("正在生成高清壁纸", "Generating HD wallpaper"))
+                            } else {
+                                Text(exportLabel)
+                                    .font(theme.type.subtitle)
+                            }
+                        }
+                        .foregroundStyle(theme.colors.accent)
+                        .frame(maxWidth: .infinity, minHeight: theme.metrics.tabHeight)
+                    }
+                    .buttonStyle(SunTzuKeyStyle())
+                    .accessibilityIdentifier("wallpaper.export")
+                    if canUseFreeGiftNow {
+                        Text(locale.calendarText("见面礼：免费体验导出 1 张高清壁纸，设成锁屏感受质感",
+                                                 "Complimentary gift: export 1 HD wallpaper free to try on your Lock Screen"))
+                            .font(theme.type.label)
+                            .foregroundStyle(theme.colors.secondary)
+                            .multilineTextAlignment(.center)
+                    } else if !settings.hasFullAccess && hasFreeGift && !currentUnlocked {
+                        Text(locale.calendarText("滑回免费预览卡片可免费导出 1 张，或直接永久解锁全部 366 张",
+                                                 "Swipe back to a free preview to use your 1 free export, or unlock all 366"))
+                            .font(theme.type.label)
+                            .foregroundStyle(theme.colors.secondary)
+                            .multilineTextAlignment(.center)
+                    }
                 }
-                .buttonStyle(SunTzuKeyStyle())
                 .padding(.horizontal, theme.metrics.padding)
                 .padding(.bottom, theme.metrics.regular)
             }
@@ -746,8 +1043,7 @@ private struct WallpaperWorkshopView: View {
             guard reviewTrigger > 0,
                   shareRequest == nil,
                   !showsPaywall,
-                  exportTask == nil,
-                  UIDevice.current.userInterfaceIdiom == .phone else { return }
+                  exportTask == nil else { return }
             try? await Task.sleep(for: .seconds(1.2))
             guard !Task.isCancelled, shareRequest == nil, !showsPaywall, exportTask == nil else { return }
             if CalendarReviewPolicy.claimDelightRequest() {
@@ -775,8 +1071,15 @@ private struct WallpaperWorkshopView: View {
         .sheet(item: $shareRequest) { request in
             ActivityShareSheet(request: request) {
                 showToast(settings.text("已保存到相册", "Saved to Photos"))
+                CalendarReviewPolicy.markPostPurchaseExperienceCompleted()
                 CalendarReviewPolicy.markDelightMoment()
                 reviewTrigger += 1
+            } onCompleted: { _ in
+                // Only a successful system activity uses the gift, including Save to Photos.
+                guard request.usesFreeWallpaperGift, let layout = request.layout,
+                      !settings.hasFullAccess, ReadingProgressStore.hasFreeWallpaperGift() else { return }
+                ReadingProgressStore.consumeFreeWallpaperGift()
+                CalendarEvent.wallpaperFreeGiftUsed.log(["layout": layout.analyticsName])
             }
         }
         .alert(locale.calendarText("导出失败", "Export Failed"), isPresented: exportErrorBinding) {
@@ -797,7 +1100,7 @@ private struct WallpaperWorkshopView: View {
             showToast(locale.calendarText("画面调整中，请稍候再导出", "Adjusting the layout. Please try exporting again shortly."))
             return
         }
-        guard exportTask == nil else {
+        guard exportTask == nil, shareRequest == nil else {
             showToast(locale.calendarText("壁纸正在生成，请稍候", "Generating your wallpaper. Please wait."))
             return
         }
@@ -810,12 +1113,14 @@ private struct WallpaperWorkshopView: View {
         CalendarEvent.exportRequest.log(["layout": exportLayout.analyticsName])
         if settings.hasFullAccess {
             performExport(item, layout: exportLayout)
+        } else if hasFreeGift && isPreviewUnlocked(at: position) {
+            performExport(item, layout: exportLayout, usesGift: true)
         } else {
             requestPaywall(.export(item, exportLayout))
         }
     }
 
-    private func performExport(_ page: ArtworkPage, layout exportLayout: WallpaperLayout) {
+    private func performExport(_ page: ArtworkPage, layout exportLayout: WallpaperLayout, usesGift: Bool = false) {
         guard exportTask == nil else { return }
         exportError = nil
         exportTask = Task { @MainActor in
@@ -824,7 +1129,7 @@ private struct WallpaperWorkshopView: View {
                 let url = try await WallpaperExporter.export(page: page, layout: exportLayout, locale: locale, theme: theme)
                 guard !Task.isCancelled else { return }
                 CalendarEvent.exportReady.log(["layout": exportLayout.analyticsName])
-                shareRequest = ShareRequest(activityItems: [url], layout: exportLayout)
+                shareRequest = ShareRequest(activityItems: [url], layout: exportLayout, usesFreeWallpaperGift: usesGift)
             } catch {
                 guard !Task.isCancelled else { return }
                 CalendarEvent.exportFailed.log(["layout": exportLayout.analyticsName])
@@ -1092,7 +1397,6 @@ private struct WallpaperWorkshopView: View {
 
     private var paywall: some View {
         let entry: SunTzuEntry = switch pendingAction {
-        case .layout: .layout
         case .export: .export
         case .preview, nil: .preview
         }
@@ -1110,9 +1414,6 @@ private struct WallpaperWorkshopView: View {
         pendingAction = nil
         if settings.hasFullAccess {
             switch action {
-            case .layout(let candidate):
-                selectLayout(candidate)
-                if CalendarReviewPolicy.hasPendingDelightMoment { reviewTrigger += 1 }
             case .export(let page, let layout):
                 performExport(page, layout: layout)
             case .preview(let target):
@@ -1201,6 +1502,9 @@ private struct WallpaperPreview: View, Equatable {
 
 struct CatalogDetailOverlay: View {
     let item: CatalogItem
+    var saved: Binding<SavedCards>? = nil
+    var onSaveLimit: ((CatalogItem) -> Void)? = nil
+    var onShared: (() -> Void)? = nil
     let close: () -> Void
     @Environment(\.sunTzuTheme) private var theme
 
@@ -1208,7 +1512,7 @@ struct CatalogDetailOverlay: View {
         ZStack {
             theme.colors.paper.ignoresSafeArea()
                 .onTapGesture(perform: close)
-            ReadingDetail(item: item, close: close)
+            ReadingDetail(item: item, saved: saved, onSaveLimit: onSaveLimit, onShared: onShared, close: close)
                 .frame(maxWidth: theme.metrics.maxCardWidth)
                 .padding(theme.metrics.margin)
         }

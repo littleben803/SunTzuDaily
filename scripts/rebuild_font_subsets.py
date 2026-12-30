@@ -20,6 +20,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import zlib
 
 from fontTools.ttLib import TTFont
 
@@ -61,6 +62,16 @@ def collect_app_characters() -> set[str]:
                     chars.update(path.read_text(encoding="utf-8", errors="ignore"))
                 except OSError:
                     continue
+        for zpath in directory.rglob("*.zlib"):
+            try:
+                raw = zpath.read_bytes()
+                try:
+                    text = zlib.decompress(raw).decode("utf-8", errors="ignore")
+                except zlib.error:
+                    text = zlib.decompress(raw, -zlib.MAX_WBITS).decode("utf-8", errors="ignore")
+                chars.update(text)
+            except OSError:
+                continue
         for db_path in directory.rglob("*.sqlite3"):
             try:
                 conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
@@ -162,7 +173,7 @@ def verify_coverage(zh_master: pathlib.Path, en_master: pathlib.Path) -> bool:
 
 def rebuild(zh_master: pathlib.Path, en_master: pathlib.Path) -> None:
     pyftsubset = find_pyftsubset()
-    zh_chars = build_zh_charset(include_gb2312=True)
+    zh_chars = build_zh_charset(include_gb2312=False)
     en_chars = build_en_charset()
     cjk_count = sum(1 for c in zh_chars if "\u4e00" <= c <= "\u9fff")
     print(f"Rebuilding subsets (ZH chars={len(zh_chars)}, CJK={cjk_count}; EN chars={len(en_chars)})...")
@@ -179,7 +190,7 @@ def rebuild(zh_master: pathlib.Path, en_master: pathlib.Path) -> None:
                 str(zh_master),
                 f"--text-file={zh_txt}",
                 f"--output-file={BUNDLED_ZH_FONT}",
-                "--layout-features=*",
+                "--layout-features=kern,liga,palt,vpal,vert,vrt2",
                 "--name-IDs=*",
                 "--name-legacy",
                 "--notdef-glyph",
@@ -195,7 +206,7 @@ def rebuild(zh_master: pathlib.Path, en_master: pathlib.Path) -> None:
                 str(en_master),
                 f"--text-file={en_txt}",
                 f"--output-file={BUNDLED_EN_FONT}",
-                "--layout-features=*",
+                "--layout-features=kern,liga",
                 "--name-IDs=*",
                 "--name-legacy",
                 "--notdef-glyph",

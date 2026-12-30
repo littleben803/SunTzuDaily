@@ -1,5 +1,6 @@
 import SwiftUI
 import StoreKit
+import SunTzuDailyCore
 #if RELEASE_ANALYTICS && !DEBUG
 import FirebaseAnalytics
 import FirebaseCore
@@ -45,6 +46,12 @@ enum CalendarEvent: String {
     case shareCompleted = "wallpaper_share_completed", shareCancelled = "wallpaper_share_cancelled"
     case shareFailed = "wallpaper_share_failed", preference = "widget_display_option_changed"
     case dailyCardShared = "daily_card_shared", reviewStoreOpenAccepted = "review_store_open_accepted"
+    case dailyReminderEnabled = "daily_reminder_enabled", dailyReminderDisabled = "daily_reminder_disabled"
+    case languageChanged = "language_changed", strategySearched = "strategy_searched"
+    case playbookSection = "playbook_section_selected"
+    case playbookTopic = "playbook_topic_opened"
+    case playbookResult = "playbook_result_tapped"
+    case wallpaperFreeGiftUsed = "wallpaper_free_gift_used"
 
     func log(_ fields: [String: String] = [:]) {
         CalendarAnalytics.send(rawValue, fields)
@@ -52,12 +59,16 @@ enum CalendarEvent: String {
 }
 
 enum SunTzuEntry: String {
-    case onboarding, settings, favorites = "favorites_detail"
+    case onboarding, settings, favoritesLimit = "favorites_limit"
     case comicLibrary = "comic_library", todayComic = "today_detail_comic"
     case yearbookComic = "yearbook_detail_comic", favoritesComic = "favorites_detail_comic"
     case today = "today_date_limit", dateLink = "date_link", widget = "widget_settings"
+    case appIcon = "app_icon"
+    case shareTemplate = "share_template", shareWatermark = "share_watermark"
     case year = "yearbook_year", month = "yearbook_month", detail = "yearbook_detail"
-    case preview = "wallpaper_preview", layout = "wallpaper_layout", export = "wallpaper_export"
+    case preview = "wallpaper_preview", export = "wallpaper_export"
+    case playbook, playbookTopic = "playbook_topic", playbookSearch = "playbook_search"
+    case playbookComic = "playbook_detail_comic"
 
     @MainActor
     func scenePrompt(settings: AppSettingsLibrary) -> String? {
@@ -66,20 +77,29 @@ enum SunTzuEntry: String {
             settings.text("免费版可翻阅最近 3 天。永久解锁，自由翻阅全年 366 页兵法经典。",
                           "Free includes the past 3 days. Unlock for life to browse all 366 strategies.")
         case .widget:
-            settings.text("永久解锁，桌面小组件每日自动换插画，并自由搭配日期、农历与金句。",
-                          "Unlock for life for daily widget artwork and custom display options.")
-        case .preview, .layout, .export:
-            settings.text("永久解锁，畅览全部 366 张东方美学壁纸并高清导出分享。",
-                          "Unlock for life to browse all 366 wallpapers and export in HD.")
+            settings.text("永久解锁后，桌面小组件可分别开启每日换插画和每日换金句。",
+                          "Unlock daily updates for widget artwork, quotes, or both.")
+        case .shareTemplate, .shareWatermark:
+            settings.text("解锁全部日签模板，可隐藏底部推广水印。",
+                          "Unlock all card designs and remove the promotional footer.")
+        case .preview, .export:
+            settings.text("永久解锁，畅览全部 366 张东方美学壁纸并无限高清导出分享。",
+                          "Unlock for life to browse all 366 wallpapers and export in HD anytime.")
         case .year, .month, .detail:
             settings.text("永久解锁，自由查看任意年份与月份的完整年度册。",
                           "Unlock for life to browse every year and month in the Yearbook.")
-        case .comicLibrary, .todayComic, .yearbookComic, .favoritesComic:
-            settings.text("永久解锁，畅读全部 49 篇原创全彩兵法漫画与实战解析。",
-                          "Unlock for life to read all 49 original full-color Art of War comics.")
-        case .favorites:
-            settings.text("永久解锁，随时重温你收藏的每一页往日兵法金句。",
-                          "Unlock for life to revisit all your saved strategies anytime.")
+        case .comicLibrary, .todayComic, .playbookComic, .yearbookComic, .favoritesComic:
+            settings.text("4 篇漫画完整免费，其余每篇均可试读第 1 章。永久解锁，畅读全部 49 篇 2,017 格全彩兵法画卷。",
+                          "4 comics are completely free, and Chapter 1 of every other comic is free to preview. Unlock all 49 full-color comics for life.")
+        case .favoritesLimit:
+            settings.text("免费锦囊可藏 \(SavedCards.freeLimit) 策（已藏内容永不锁定）。永久解锁，开启无限典藏。",
+                          "Free saves up to \(SavedCards.freeLimit) strategies forever. Unlock for life for unlimited saves.")
+        case .playbook, .playbookTopic, .playbookSearch:
+            settings.text("每个专题前 2 策免费。永久解锁，畅读全部锦囊详解与实战案例。",
+                          "Read the first 2 strategies in each topic for free. Unlock the full Playbook for life, including all explanations and case studies.")
+        case .appIcon:
+            settings.text("永久解锁，自由切换经典朱红、朱砂兵符、宣纸山河与玄金兵书 4 款桌面图标。",
+                          "Unlock for life to switch freely among all 4 custom App icons.")
         case .onboarding, .settings:
             nil
         }

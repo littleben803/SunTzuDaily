@@ -151,12 +151,14 @@ struct ArtworkWidgetView: View {
     let date: CalendarDate
     let family: WidgetFamily
     let display: DesktopWidgetDisplayPreferences
+    var previewArtwork: ArtworkPage? = nil
 
     @ViewBuilder
     private func background(size: CGSize, split: Bool, small: Bool) -> some View {
         if display.usesDailyArtwork {
-            let bias = split ? max(0, page.strategy.cropBias) : 0
-            WidgetArtworkBackground(page: page, size: size, maxPixels: small ? 1120 : 1847, cropBias: bias)
+            let artwork = previewArtwork ?? page
+            let bias = split ? max(0, artwork.strategy.cropBias) : 0
+            WidgetArtworkBackground(page: artwork, size: size, maxPixels: small ? 1120 : 1847, cropBias: bias)
         } else if let image = WidgetArtworkImages.fixedImage(size: size, scale: scale) {
             Image(uiImage: image).resizable().frame(width: size.width, height: size.height)
         }
@@ -169,7 +171,7 @@ struct ArtworkWidgetView: View {
             let lunar = display.showsLunarDate && locale.calendarIsChinese
                 ? WidgetArtworkDate.lunar(date).map { locale.calendarChinese($0) }
                 : nil
-            let split = layout.medium && (display.showsDate || lunar != nil || display.showsQuote)
+            let split = layout.medium
             let artStart: CGFloat = split ? 1.0 / 3 : 0
             let artSize = CGSize(width: size.width * (1 - artStart), height: size.height)
             ZStack(alignment: .trailing) {
@@ -179,6 +181,10 @@ struct ArtworkWidgetView: View {
                     .overlay {
                         if split {
                             LinearGradient(stops: style.fade, startPoint: UnitPoint(x: artStart, y: 0.5), endPoint: .trailing)
+                        } else if !display.usesDailyArtwork || !display.usesDailyQuote {
+                            // A fixed quote can land over a bright part of the illustration.
+                            LinearGradient(colors: [.clear, style.ink.opacity(0.42)],
+                                           startPoint: .center, endPoint: .bottom)
                         }
                     }
                     .accessibilityHidden(true)
@@ -188,10 +194,8 @@ struct ArtworkWidgetView: View {
                             .layoutPriority(1)
                     }
                     Spacer(minLength: style.compactGap)
-                    if display.showsQuote {
-                        inscription(layout)
-                            .frame(maxHeight: layout.inscriptionHeight, alignment: .bottom)
-                    }
+                    inscription(layout)
+                        .frame(maxHeight: layout.inscriptionHeight, alignment: .bottom)
                 }
                 .frame(width: layout.textWidth, alignment: .leading)
                 .padding(layout.inset)
@@ -232,8 +236,10 @@ struct ArtworkWidgetView: View {
     }
 
     private func inscription(_ layout: WidgetCardLayout) -> some View {
-        let art = page.strategy
-        let right = display.usesDailyArtwork && !layout.medium && art.align == .right
+        let quoteID = display.quoteContentID(for: page.id)
+        let art = DailyArtworkCatalog.page(contentID: quoteID)?.strategy ?? page.strategy
+        // Alignment follows the illustration even when the quote is fixed.
+        let right = display.usesDailyArtwork && !layout.medium && (previewArtwork ?? page).strategy.align == .right
         let chinese = locale.calendarIsChinese
         let quote = art.localizedQuote(locale)
         let (text, points) = chinese ? layout.inscription(art.localizedLines(locale)) : (quote, layout.quote * 0.85)
@@ -390,6 +396,6 @@ struct ArtworkLockWidgetView: View {
         }
         .widgetAccentable()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(date.displayDate(locale: locale)), \(page.strategy.quote)")
+        .accessibilityLabel("\(date.displayDate(locale: locale)), \(page.strategy.localizedQuote(locale))")
     }
 }

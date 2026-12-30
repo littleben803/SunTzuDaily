@@ -7,45 +7,52 @@ private struct FullAccessBenefit: Identifiable {
     let detailZh: String
     let titleEn: String
     let detailEn: String
-    let icon: String
-    var id: String { icon }
+    let icon: Image
+    var id: String { titleEn }
 
     static func all(_ icons: SunTzuTheme.Icons) -> [Self] {
         [
             FullAccessBenefit(
                 titleZh: "366 天手绘日历与深度详解",
-                detailZh: "全年任意切换日期，畅读古义、今读与实战案例",
+                detailZh: "全年任意翻阅，古义、今读与现代案例全览",
                 titleEn: "366 Illustrated Daily Strategies",
-                detailEn: "Browse any date with full meanings, insights & real-world cases",
-                icon: icons.calendarAsset
+                detailEn: "Browse any date with meanings, insights & modern cases",
+                icon: Image(icons.calendarAsset)
+            ),
+            FullAccessBenefit(
+                titleZh: "六大专题锦囊与无限收藏",
+                detailZh: "每个专题前 2 策免费，解锁后畅读全部详解",
+                titleEn: "Full Playbook & Unlimited Saves",
+                detailEn: "First 2 strategies free per topic. Unlock all six topics.",
+                icon: Image(systemName: icons.playbook)
             ),
             FullAccessBenefit(
                 titleZh: "49 篇原创全彩兵法漫画",
-                detailZh: "2,000+ 格画卷，演透《孙子兵法》与《三十六计》",
+                detailZh: "2,017 格画卷，演透《孙子兵法》与《三十六计》",
                 titleEn: "49 Original Full-Color Comics",
-                detailEn: "2,000+ panels bringing The Art of War & 36 Stratagems to life",
-                icon: icons.bookAsset
+                detailEn: "2,017 panels bringing The Art of War & 36 Stratagems to life",
+                icon: Image(icons.bookAsset)
             ),
             FullAccessBenefit(
-                titleZh: "366 张东方美学高清壁纸",
-                detailZh: "全年手绘随心浏览，每日换新不重样",
-                titleEn: "All 366 Hand-Drawn Wallpapers",
-                detailEn: "Explore the complete gallery of eastern brush-art scenes",
-                icon: icons.wallpaperAsset
+                titleZh: "366 张高清壁纸与进阶日签",
+                detailZh: "无限导出高清壁纸、全部日签模板并隐藏推广水印",
+                titleEn: "366 HD Wallpapers & Card Styles",
+                detailEn: "Unlimited HD wallpapers, all share templates & clean footer",
+                icon: Image(icons.wallpaperAsset)
             ),
             FullAccessBenefit(
-                titleZh: "原稿 / 纯画排版与高清导出",
-                detailZh: "自由切换金句与纯插画样式，高清保存分享",
-                titleEn: "Custom Layouts & HD Export",
-                detailEn: "Switch quote or art-only styles and save in crisp HD",
-                icon: icons.shareAsset
+                titleZh: "桌面小组件每日换插画和金句",
+                detailZh: "插画和金句可分别设置，固定展示或每日更换",
+                titleEn: "Daily Widget Art & Quotes",
+                detailEn: "Choose daily updates for artwork, quotes, or both",
+                icon: Image(icons.settingsAsset)
             ),
             FullAccessBenefit(
-                titleZh: "桌面小组件每日换插画",
-                detailZh: "每天一幅新画，自由搭配日期、农历与金句",
-                titleEn: "Daily Widget Artwork",
-                detailEn: "Get fresh art each day and choose which details to show",
-                icon: icons.settingsAsset
+                titleZh: "自由切换 App 图标",
+                detailZh: "解锁朱砂兵符、宣纸山河、玄金兵书",
+                titleEn: "Switch App Icons",
+                detailEn: "Unlock Tiger Seal, Ink Peaks, and Gold Scroll",
+                icon: Image(systemName: "square.grid.2x2")
             )
         ]
     }
@@ -57,7 +64,6 @@ struct OnboardingView: View {
     @Environment(\.sunTzuTheme) private var theme
     @EnvironmentObject private var settings: AppSettingsLibrary
     private var reduceMotion: Bool { theme.reduceMotion }
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private enum Step: Int, CaseIterable {
         case widget, reading, comic, wallpaper, fullAccess
         var event: String { self == .fullAccess ? "full_access" : String(describing: self) }
@@ -70,7 +76,7 @@ struct OnboardingView: View {
     private var step: String { page.event }
     @State private var detail: ArtworkPage?
     @State private var family: WidgetFamily = .systemMedium
-    @State private var artworkOnly = true
+    @State private var artworkOnly = false
     let onPresented: () -> Void
     let onFinished: () -> Void
 
@@ -97,8 +103,11 @@ struct OnboardingView: View {
                                 move(to: Step.wallpaper.rawValue)
                             })
                     } else {
-                        introduction(in: geometry.size, wide: wide)
-                            .id("\(page)-\(settings.languageCode)")
+                        Introduction(
+                            page: page, size: geometry.size, wide: wide, tablet: usesTabletPreview,
+                            detail: $detail, family: $family, artworkOnly: $artworkOnly, move: move
+                        )
+                        .id("\(page)-\(settings.languageCode)")
                     }
                 }
                 .frame(maxWidth: wide || page == .fullAccess ? theme.onboarding.pageWidth * 2 : theme.onboarding.pageWidth)
@@ -169,158 +178,203 @@ struct OnboardingView: View {
         }
     }
 
-    private func introduction(in size: CGSize, wide: Bool) -> some View {
-        let split = wide && size.width > size.height && !dynamicTypeSize.isAccessibilitySize
-        return VStack(spacing: theme.metrics.gap) {
-            // Keep the gesture area out of the scroll view at normal text sizes.
-            if dynamicTypeSize.isAccessibilitySize || size.height < 520 {
-                ScrollView {
-                    VStack(spacing: theme.metrics.margin) {
-                        heading
-                        preview.frame(height: min(size.width * 1.35, 430))
-                        controls
-                    }
-                    .padding(.vertical, theme.metrics.small)
-                }
-            } else {
-                if split {
-                    HStack(spacing: theme.metrics.padding) {
-                        heading.frame(maxWidth: 340)
-                        preview
+    private struct Introduction: View {
+        @Environment(\.sunTzuTheme) private var theme
+        @EnvironmentObject private var settings: AppSettingsLibrary
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+        let page: Step
+        let size: CGSize
+        let wide: Bool
+        let tablet: Bool
+        @Binding var detail: ArtworkPage?
+        @Binding var family: WidgetFamily
+        @Binding var artworkOnly: Bool
+        let move: (Int) -> Void
+
+        var body: some View {
+            let split = wide && size.width > size.height && !dynamicTypeSize.isAccessibilitySize
+            let heading = Heading(page: page)
+            let preview = Preview(page: page, tablet: tablet, detail: $detail, family: family,
+                                  artworkOnly: artworkOnly, move: move)
+            let controls = Controls(page: page, family: $family, artworkOnly: $artworkOnly)
+            return VStack(spacing: theme.metrics.gap) {
+                // Keep the gesture area out of the scroll view at normal text sizes.
+                if dynamicTypeSize.isAccessibilitySize || size.height < 520 {
+                    ScrollView {
+                        VStack(spacing: theme.metrics.margin) {
+                            heading
+                            preview.frame(height: min(size.width * 1.35, 430))
+                            controls
+                        }
+                        .padding(.vertical, theme.metrics.small)
                     }
                 } else {
-                    heading
-                    preview
+                    if split {
+                        HStack(spacing: theme.metrics.padding) {
+                            heading.frame(maxWidth: 340)
+                            preview
+                        }
+                    } else {
+                        heading
+                        preview
+                    }
+                    controls
                 }
-                controls
+                SunTzuPageIndicator(page: page.rawValue, count: Step.allCases.count)
+                Button { move(page.rawValue + 1) } label: {
+                    Text(settings.text("继续", "Continue"))
+                        .font(theme.type.subtitle)
+                        .foregroundStyle(theme.colors.onPrimary)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .padding(.vertical, 2)
+                        .background(theme.colors.emphasis, in: RoundedRectangle(cornerRadius: theme.metrics.compactCardRadius))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("onboarding.next")
+                .frame(maxWidth: theme.onboarding.footerWidth)
+                .padding(.horizontal, theme.metrics.gap)
             }
-            SunTzuPageIndicator(page: page.rawValue, count: Step.allCases.count)
-            Button { move(to: page.rawValue + 1) } label: {
-                Text(settings.text("继续", "Continue"))
-                    .font(theme.type.subtitle)
-                    .foregroundStyle(theme.colors.onPrimary)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .padding(.vertical, 2)
-                    .background(theme.colors.emphasis, in: RoundedRectangle(cornerRadius: theme.metrics.compactCardRadius))
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, wide ? theme.onboarding.wideInset : theme.metrics.gap)
+            .padding(.bottom, theme.metrics.gap)
+            .foregroundStyle(theme.colors.ink)
+        }
+    }
+
+    private struct Heading: View {
+        @Environment(\.sunTzuTheme) private var theme
+        @EnvironmentObject private var settings: AppSettingsLibrary
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+        let page: Step
+
+        var body: some View {
+            let copy: (String, String) = switch page {
+            case .widget:
+                (settings.text("桌面小组件", "Home Screen Widgets"),
+                 settings.text("永久解锁后，插画和金句每日自动更换", "Unlock daily artwork and quotes for your widgets."))
+            case .reading:
+                (settings.text("今日卡片", "Today’s Card"),
+                 settings.text("读懂古义，看兵法如何用在今天", "See how an ancient strategy applies today."))
+            case .comic:
+                (settings.text("原创漫画", "Original Comics"),
+                 settings.text("49 篇全彩漫画，看计谋如何破局", "Explore 49 full-color stories of strategy."))
+            case .wallpaper:
+                (settings.text("壁纸", "Wallpapers"),
+                 settings.text("366 幅手绘，挑一幅做壁纸", "Choose from 366 hand-drawn illustrations."))
+            case .fullAccess: ("", "")
+            }
+            return VStack(spacing: theme.metrics.small) {
+                Text(copy.0).font(theme.type.display)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("onboarding.heading")
+                HStack(spacing: 8) {
+                    if !dynamicTypeSize.isAccessibilitySize { rule }
+                    Text(copy.1).font(theme.type.text)
+                    if !dynamicTypeSize.isAccessibilitySize { rule }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+
+        private var rule: some View {
+            Rectangle().fill(theme.colors.emphasis).frame(width: 20, height: 1)
+        }
+    }
+
+    private struct Preview: View {
+        let page: Step
+        let tablet: Bool
+        @Binding var detail: ArtworkPage?
+        let family: WidgetFamily
+        let artworkOnly: Bool
+        let move: (Int) -> Void
+
+        var body: some View {
+            Group {
+                if page == .reading {
+                    // Horizontal drags here belong exclusively to the cards.
+                    OnboardingTodayCards(detail: $detail)
+                } else {
+                    Group {
+                        switch page {
+                        case .widget: WidgetIntroduction(family: family)
+                        case .comic: ComicIntroduction()
+                        case .wallpaper: WallpaperIntroduction(artworkOnly: artworkOnly, tablet: tablet)
+                        default: EmptyView()
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(DragGesture(minimumDistance: 35).onEnded { value in
+                        let delta = value.translation
+                        guard abs(delta.width) > abs(delta.height) * 1.4 else { return }
+                        move(page.rawValue + (delta.width < 0 ? 1 : -1))
+                    })
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private struct Controls: View {
+        @Environment(\.sunTzuTheme) private var theme
+        @EnvironmentObject private var settings: AppSettingsLibrary
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+        let page: Step
+        @Binding var family: WidgetFamily
+        @Binding var artworkOnly: Bool
+
+        var body: some View {
+            Group {
+                switch page {
+                case .widget:
+                    selector {
+                        choice(settings.text("小", "Small"), family == .systemSmall, "small") { family = .systemSmall }
+                        choice(settings.text("中", "Medium"), family == .systemMedium, "medium") { family = .systemMedium }
+                        choice(settings.text("大", "Large"), family == .systemLarge, "large") { family = .systemLarge }
+                    }
+                case .reading:
+                    Text(settings.text("左右滑动换卡，上拉查看详情", "Swipe left or right to change cards.\nSwipe up for details."))
+                case .comic:
+                    Text(settings.text("2000+ 格原创漫画，带你读懂兵法", "Explore strategy in 2,000+ original panels."))
+                        .multilineTextAlignment(.center)
+                case .wallpaper:
+                    selector {
+                        choice(settings.text("原稿排版", "Original Layout"), !artworkOnly, "originalLayout") { artworkOnly = false }
+                        choice(settings.text("仅插画", "Artwork Only"), artworkOnly, "artworkOnly") { artworkOnly = true }
+                    }
+                case .fullAccess: EmptyView()
+                }
+            }
+            .font(theme.type.action)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: theme.onboarding.footerWidth, minHeight: theme.metrics.hit)
+        }
+
+        private func selector<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
+            return layout { content() }
+                .padding(3)
+                .background(theme.colors.highlight.opacity(0.25), in: RoundedRectangle(cornerRadius: 24))
+                .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(theme.colors.edge.opacity(0.55)))
+                .frame(maxWidth: 350)
+        }
+
+        private func choice(_ label: String, _ selected: Bool, _ id: String, action: @escaping () -> Void) -> some View {
+            Button {
+                withAnimation(theme.reduceMotion ? nil : .easeInOut(duration: theme.motion.selectionDuration), action)
+            } label: {
+                Text(label).padding(.horizontal, 3)
+                    .frame(maxWidth: .infinity, minHeight: theme.metrics.hit)
+                    .foregroundStyle(selected ? theme.colors.onPrimary : theme.colors.ink)
+                    .background(selected ? theme.colors.emphasis : .clear, in: Capsule())
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("onboarding.next")
-            .frame(maxWidth: theme.onboarding.footerWidth)
-            .padding(.horizontal, theme.metrics.gap)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier("onboarding.\(id)")
         }
-        .multilineTextAlignment(.center)
-        .padding(.horizontal, wide ? theme.onboarding.wideInset : theme.metrics.gap)
-        .padding(.bottom, theme.metrics.gap)
-        .foregroundStyle(theme.colors.ink)
-    }
-
-    private var heading: some View {
-        let copy: (String, String) = switch page {
-        case .widget:
-            (settings.text("桌面小组件", "Home Screen Widgets"),
-             settings.text("每天一幅画，抬眼读一策", "A new illustrated strategy every day."))
-        case .reading:
-            (settings.text("今日卡片", "Today’s Card"),
-             settings.text("读懂古义，看兵法如何用在今天", "See how an ancient strategy applies today."))
-        case .comic:
-            (settings.text("原创漫画", "Original Comics"),
-             settings.text("49 篇全彩漫画，看计谋如何破局", "Explore 49 full-color stories of strategy."))
-        case .wallpaper:
-            (settings.text("壁纸", "Wallpapers"),
-             settings.text("366 幅手绘，挑一幅做壁纸", "Choose from 366 hand-drawn illustrations."))
-        case .fullAccess: ("", "")
-        }
-        return VStack(spacing: theme.metrics.small) {
-            Text(copy.0).font(theme.type.display)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("onboarding.heading")
-            HStack(spacing: 8) {
-                if !dynamicTypeSize.isAccessibilitySize { rule }
-                Text(copy.1).font(theme.type.text)
-                if !dynamicTypeSize.isAccessibilitySize { rule }
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var rule: some View {
-        Rectangle().fill(theme.colors.emphasis).frame(width: 20, height: 1)
-    }
-
-    @ViewBuilder private var preview: some View {
-        Group {
-            if page == .reading {
-                // Horizontal drags here belong exclusively to the cards.
-                OnboardingTodayCards(detail: $detail)
-            } else {
-                Group {
-                    switch page {
-                    case .widget: WidgetIntroduction(family: family)
-                    case .comic: ComicIntroduction()
-                    case .wallpaper: WallpaperIntroduction(artworkOnly: artworkOnly, tablet: usesTabletPreview)
-                    default: EmptyView()
-                    }
-                }
-                .contentShape(Rectangle())
-                .simultaneousGesture(DragGesture(minimumDistance: 35).onEnded { value in
-                    let delta = value.translation
-                    guard abs(delta.width) > abs(delta.height) * 1.4 else { return }
-                    move(to: page.rawValue + (delta.width < 0 ? 1 : -1))
-                })
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    @ViewBuilder private var controls: some View {
-        Group {
-            switch page {
-            case .widget:
-                selector {
-                    choice(settings.text("小", "Small"), family == .systemSmall, "small") { family = .systemSmall }
-                    choice(settings.text("中", "Medium"), family == .systemMedium, "medium") { family = .systemMedium }
-                    choice(settings.text("大", "Large"), family == .systemLarge, "large") { family = .systemLarge }
-                }
-            case .reading:
-                Text(settings.text("左右滑动换卡，上拉查看详情", "Swipe left or right to change cards.\nSwipe up for details."))
-            case .comic:
-                Text(settings.text("轻点画格，放大细看", "Tap a panel for a closer look."))
-            case .wallpaper:
-                selector {
-                    choice(settings.text("原稿排版", "Original Layout"), !artworkOnly, "originalLayout") { artworkOnly = false }
-                    choice(settings.text("仅插画", "Artwork Only"), artworkOnly, "artworkOnly") { artworkOnly = true }
-                }
-            case .fullAccess: EmptyView()
-            }
-        }
-        .font(theme.type.action)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: theme.onboarding.footerWidth, minHeight: theme.metrics.hit)
-    }
-
-    private func selector<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
-        return layout { content() }
-            .padding(3)
-            .background(theme.colors.highlight.opacity(0.25), in: RoundedRectangle(cornerRadius: 24))
-            .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(theme.colors.edge.opacity(0.55)))
-            .frame(maxWidth: 350)
-    }
-
-    private func choice(_ label: String, _ selected: Bool, _ id: String, action: @escaping () -> Void) -> some View {
-        Button {
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: theme.motion.selectionDuration), action)
-        } label: {
-            Text(label).padding(.horizontal, 3)
-                .frame(maxWidth: .infinity, minHeight: theme.metrics.hit)
-                .foregroundStyle(selected ? theme.colors.onPrimary : theme.colors.ink)
-                .background(selected ? theme.colors.emphasis : .clear, in: Capsule())
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier("onboarding.\(id)")
     }
 }
 
@@ -343,9 +397,6 @@ private struct WallpaperIntroduction: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 30))
-            .overlay(RoundedRectangle(cornerRadius: 30).strokeBorder(theme.colors.edge.opacity(0.6), lineWidth: 2))
-            .padding(3)
-            .background(theme.colors.highlight, in: RoundedRectangle(cornerRadius: 33))
             .shadow(color: theme.colors.contact.opacity(0.65), radius: 6, y: 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -359,19 +410,13 @@ private struct WidgetIntroduction: View {
 
     private var art: SunTzuTheme.Illustration { theme.onboarding.illustration }
 
-    // All sizes use the same four-column Home Screen grid. Two cells span a square widget.
-    private let cell: CGFloat = 70
-    private let gap: CGFloat = 18
-    private var square: CGFloat { cell * 2 + gap }
-    private var row: CGFloat { square * 2 + gap }
-
     var body: some View {
         // The 601 × 1300 transparent shell has a 546 px wide opening.
         ZStack {
             RoundedRectangle(cornerRadius: 94, style: .continuous)
                 .fill(art.dark)
                 .frame(width: 574, height: 1270)
-            desktop
+            OnboardingDesktop(family: family, beach: beach)
                 .frame(width: 390, height: 878)
                 .clipShape(RoundedRectangle(cornerRadius: 58, style: .continuous))
                 .scaleEffect(546.0 / 390)
@@ -388,8 +433,22 @@ private struct WidgetIntroduction: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(locale.calendarText("桌面小组件预览", "Home Screen widget preview"))
     }
+}
 
-    private var desktop: some View {
+private struct OnboardingDesktop: View {
+    @Environment(\.sunTzuTheme) private var theme
+    let family: WidgetFamily
+    let beach: UIImage?
+
+    private var art: SunTzuTheme.Illustration { theme.onboarding.illustration }
+
+    // All sizes use the same four-column Home Screen grid. Two cells span a square widget.
+    private let cell: CGFloat = 70
+    private let gap: CGFloat = 18
+    private var square: CGFloat { cell * 2 + gap }
+    private var row: CGFloat { square * 2 + gap }
+
+    var body: some View {
         VStack(spacing: 0) {
             statusBar.padding(.top, 12)
             VStack(spacing: 36) {
@@ -402,7 +461,7 @@ private struct WidgetIntroduction: View {
                     }
                     HStack(spacing: gap) {
                         if family == .systemMedium {
-                            sample("Q155", .systemSmall, square, square, quote: false)
+                            sample("Q155", .systemSmall, square, square)
                         }
                         VStack(spacing: square - 120) {
                             icons([.mail, .maps])
@@ -465,13 +524,25 @@ private struct WidgetIntroduction: View {
         }
     }
 
-    @ViewBuilder private func sample(_ id: String, _ family: WidgetFamily, _ w: CGFloat, _ h: CGFloat, quote: Bool = true) -> some View {
+    private func sample(_ id: String, _ family: WidgetFamily, _ w: CGFloat, _ h: CGFloat) -> some View {
+        OnboardingWidgetSample(id: id, family: family, width: w, height: h)
+    }
+}
+
+private struct OnboardingWidgetSample: View {
+    @Environment(\.sunTzuTheme) private var theme
+    let id: String
+    let family: WidgetFamily
+    let width: CGFloat
+    let height: CGFloat
+
+    var body: some View {
         if let page = DailyArtworkCatalog.page(contentID: id),
            let date = try? CalendarDate(year: 2026, month: page.month, day: page.day) {
             ArtworkWidgetView(page: page, date: date, family: family,
-                              display: .init(showsDate: true, showsLunarDate: false, showsQuote: quote,
+                              display: .init(usesDailyQuote: family != .systemMedium,
                                              usesDailyArtwork: family != .systemMedium))
-                .frame(width: w, height: h)
+                .frame(width: width, height: height)
                 .clipShape(RoundedRectangle(cornerRadius: theme.onboarding.widgetRadius))
                 .overlay(RoundedRectangle(cornerRadius: theme.onboarding.widgetRadius).strokeBorder(theme.colors.highlight, lineWidth: 2))
                 .sunTzuShadow(theme.onboarding.illustration.widgetShadow, color: theme.colors.ink)
@@ -483,7 +554,6 @@ private struct ComicIntroduction: View {
     @Environment(\.sunTzuTheme) private var theme
     @Environment(\.locale) private var locale
     @State private var images: [String: UIImage] = [:]
-    @State private var enlarged: String?
     private let panels = ["s121", "s122", "s123"]
 
     var body: some View {
@@ -491,20 +561,17 @@ private struct ComicIntroduction: View {
             let width = min(proxy.size.width, max(0, proxy.size.height - 16) * 2 / 3)
             VStack(spacing: 8) {
                 ForEach(panels, id: \.self) { id in
-                    Button { enlarged = id } label: {
-                        ZStack {
-                            theme.colors.paper
-                            if let image = images[id] {
-                                Image(uiImage: image).resizable().scaledToFit()
-                            }
+                    ZStack {
+                        theme.colors.paper
+                        if let image = images[id] {
+                            Image(uiImage: image).resizable().scaledToFit()
                         }
-                        .frame(width: width, height: width / 2)
-                        .overlay(Rectangle().strokeBorder(theme.colors.ink, lineWidth: 1.5))
                     }
-                    .buttonStyle(.plain)
-                    .disabled(images[id] == nil)
+                    .frame(width: width, height: width / 2)
+                    .overlay(Rectangle().strokeBorder(theme.colors.ink, lineWidth: 1.5))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isImage)
                     .accessibilityLabel(caption(id))
-                    .accessibilityHint(locale.calendarText("放大画格", "Enlarge panel"))
                     .accessibilityIdentifier("onboarding.comic.\(id)")
                 }
             }
@@ -515,27 +582,6 @@ private struct ComicIntroduction: View {
                 guard !Task.isCancelled else { return }
                 images[id] = StrategyComics.artwork(id)
                 await Task.yield()
-            }
-        }
-        .sheet(isPresented: Binding(get: { enlarged != nil }, set: { if !$0 { enlarged = nil } })) {
-            if let id = enlarged, let image = images[id] {
-                NavigationStack {
-                    GeometryReader { proxy in
-                        ScrollView([.horizontal, .vertical]) {
-                            Image(uiImage: image).resizable().scaledToFit()
-                                .frame(width: max(proxy.size.width * 1.6, proxy.size.height * 1.2))
-                                .frame(minHeight: proxy.size.height)
-                                .accessibilityLabel(caption(id))
-                        }
-                        .defaultScrollAnchor(.center)
-                    }
-                    .background(theme.colors.paper)
-                    .navigationTitle(caption(id))
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        Button(locale.calendarText("完成", "Done")) { enlarged = nil }
-                    }
-                }
             }
         }
     }
@@ -947,7 +993,6 @@ struct FullAccessPaywallContent: View {
     @Environment(\.sunTzuTheme) private var theme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var settings: AppSettingsLibrary
-    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
 
     @State private var reportedEntry: SunTzuEntry?
     let entry: SunTzuEntry
@@ -957,9 +1002,6 @@ struct FullAccessPaywallContent: View {
     let restore: () -> Void
     let continueFree: () -> Void
 
-    private var identifier: String { entry == .onboarding ? "onboarding" : "paywall" }
-    private var canLeave: Bool { !settings.isStoreOperationInProgress || settings.isRestoringFullAccess }
-
     var body: some View {
         GeometryReader { viewport in
             let size = viewport.size
@@ -968,19 +1010,24 @@ struct FullAccessPaywallContent: View {
             let width = min(theme.onboarding.pageWidth, split ? size.width / 2 : size.width)
             let points = min(26, max(15, min(width / 19, size.height / (split ? 19 : 38))))
             let compact = size.height < (split ? 460 : 650)
+            let benefits = PaywallBenefits(points: points, compact: compact)
+            let purchaseArea = PaywallPurchaseArea(
+                entry: entry, compact: compact, split: split, canPurchase: canPurchase,
+                purchase: purchase, restore: restore, continueFree: continueFree
+            )
             ScrollView {
                 if split {
                     HStack(spacing: 0) {
-                        benefits(points: points, compact: compact)
+                        benefits
                             .frame(width: width)
                             .frame(minHeight: size.height)
-                        purchaseArea(compact: compact, split: true)
+                        purchaseArea
                             .frame(width: width)
                     }
                 } else {
                     VStack(spacing: 0) {
-                        benefits(points: points, compact: compact)
-                        purchaseArea(compact: compact, split: false)
+                        benefits
+                        purchaseArea
                     }
                     .frame(width: width)
                     .frame(minHeight: size.height)
@@ -999,54 +1046,53 @@ struct FullAccessPaywallContent: View {
             PaywallEvent.viewed.log(source: source)
         }
     }
+}
 
-    private func benefits(points: CGFloat, compact: Bool) -> some View {
-        let gap = compact ? theme.metrics.fine : theme.metrics.regular
-        let icon = points * 1.32
+// Build each section in its own body to limit temporary view values on the main stack.
+private struct PaywallBenefits: View {
+    @Environment(\.sunTzuTheme) private var theme
+    @EnvironmentObject private var settings: AppSettingsLibrary
+    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
+
+    let points: CGFloat
+    let compact: Bool
+
+    var body: some View {
+        let gap = compact ? theme.metrics.fine : theme.metrics.small
+        let icon = points * 1.20
         let isChinese = settings.isChinese
-        let titleSize = (isChinese ? points * 0.90 : points * 0.86) * textScale
-        let detailSize = (isChinese ? points * 0.67 : points * 0.68) * textScale
+        let titleSize = (isChinese ? points * 0.85 : points * 0.82) * textScale
+        let detailSize = (isChinese ? points * 0.64 : points * 0.65) * textScale
         return VStack(spacing: 0) {
-            Spacer(minLength: gap)
-            if !compact {
-                Image(theme.icons.calendarAsset)
-                    .renderingMode(.template).resizable().scaledToFit()
-                    .foregroundStyle(theme.colors.premium)
-                    .frame(width: points * 1.85, height: points * 1.85)
-                    .accessibilityHidden(true)
-                    .padding(.bottom, gap)
-            }
             (Text(settings.text("解锁", "Unlock ")).foregroundColor(theme.colors.ink)
              + Text(settings.text("全部兵法典藏", "Full Access")).foregroundColor(theme.colors.premium))
-                .font(theme.type.canvas(size: points * 1.58 * textScale, title: true))
+                .font(theme.type.canvas(size: points * 1.48 * textScale, title: true))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, gap)
                 .accessibilityAddTraits(.isHeader)
                 .modifier(OnboardingEntrance(delay: 0))
-            Text(settings.text("一次买断 · 永久拥有 · 绝无订阅", "Pay once. No subscriptions. Yours for life."))
-                .font(theme.type.canvas(size: points * 0.78 * textScale))
-                .foregroundStyle(theme.colors.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, theme.metrics.small)
-            Spacer(minLength: compact ? theme.metrics.gap : theme.metrics.inset)
-            VStack(alignment: .leading, spacing: compact ? theme.metrics.gap : theme.metrics.inset) {
+            PaywallMetrics()
+                .padding(.top, compact ? theme.metrics.small : theme.metrics.gap)
+            Spacer(minLength: compact ? theme.metrics.small : theme.metrics.gap)
+            VStack(alignment: .leading, spacing: compact ? theme.metrics.small : theme.metrics.gap) {
                 ForEach(Array(FullAccessBenefit.all(theme.icons).enumerated()), id: \.element.id) { index, item in
-                    HStack(alignment: .top, spacing: theme.metrics.rowGap) {
-                        Image(item.icon).renderingMode(.template).resizable().scaledToFit()
+                    HStack(alignment: .top, spacing: theme.metrics.gap) {
+                        item.icon.renderingMode(.template).resizable().scaledToFit()
+                            .font(theme.type.symbol(size: icon, weight: .light))
                             .frame(width: icon, height: icon)
                             .foregroundStyle(theme.colors.premium)
                             .padding(.top, theme.metrics.tiny)
                             .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: theme.metrics.tiny) {
+                        VStack(alignment: .leading, spacing: 1) {
                             Text(settings.text(item.titleZh, item.titleEn))
                                 .font(theme.type.canvas(size: titleSize, title: true))
                                 .foregroundStyle(theme.colors.ink)
                                 .fixedSize(horizontal: false, vertical: true)
                             Text(settings.text(item.detailZh, item.detailEn))
                                 .font(theme.type.canvas(size: detailSize))
-                                .foregroundStyle(theme.colors.secondary)
-                                .lineSpacing(2)
+                                .foregroundStyle(theme.colors.accent)
+                                .lineSpacing(1.5)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1056,15 +1102,65 @@ struct FullAccessPaywallContent: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Spacer(minLength: compact ? theme.metrics.gap : theme.metrics.inset)
+            Spacer(minLength: compact ? theme.metrics.small : theme.metrics.gap)
         }
         .padding(.horizontal, compact ? theme.metrics.margin : theme.metrics.padding)
     }
+}
 
-    private func purchaseArea(compact: Bool, split: Bool) -> some View {
+private struct PaywallMetrics: View {
+    @Environment(\.sunTzuTheme) private var theme
+    @EnvironmentObject private var settings: AppSettingsLibrary
+
+    var body: some View {
+        HStack(spacing: theme.metrics.small) {
+            metricPill(settings.text("366 幅手绘", "366 Artworks"))
+            metricPill(settings.text("2,017 格漫画", "2,017 Panels"))
+            metricPill(settings.text("366 篇实战精读", "366 Deep Reads"))
+        }
+    }
+
+    private func metricPill(_ label: String) -> some View {
+        Text(label)
+            .font(theme.type.label)
+            .foregroundStyle(theme.colors.accent)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(theme.colors.accent.opacity(0.09), in: Capsule())
+    }
+}
+
+private struct PaywallPurchaseArea: View {
+    @Environment(\.sunTzuTheme) private var theme
+    @EnvironmentObject private var settings: AppSettingsLibrary
+
+    let entry: SunTzuEntry
+    let compact: Bool
+    let split: Bool
+    let canPurchase: Bool
+    let purchase: () -> Void
+    let restore: () -> Void
+    let continueFree: () -> Void
+
+    private var identifier: String { entry == .onboarding ? "onboarding" : "paywall" }
+    private var canLeave: Bool { !settings.isStoreOperationInProgress || settings.isRestoringFullAccess }
+
+    private var perStrategyCaption: String {
+        guard let product = settings.fullAccessProduct else {
+            return settings.text("一次买断 · 绝无订阅", "Pay once · No subscription")
+        }
+        let unitPrice = product.price / Decimal(366)
+        let formatted = unitPrice.formatted(product.priceFormatStyle)
+        return settings.text("一次买断 · 每策约 \(formatted) · 绝无订阅",
+                             "Pay once · ~\(formatted) per strategy · No subscription")
+    }
+
+    var body: some View {
         let showsPrice = !settings.hasFullAccess && settings.fullAccessProduct != nil
         let prompt = settings.hasFullAccess ? nil : entry.scenePrompt(settings: settings)
-        return VStack(spacing: compact ? theme.metrics.fine : theme.metrics.regular) {
+        return VStack(spacing: compact ? theme.metrics.fine : theme.metrics.small) {
             if let prompt {
                 Text(prompt)
                     .font(theme.type.caption)
@@ -1072,14 +1168,16 @@ struct FullAccessPaywallContent: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+                    .padding(.vertical, 7)
                     .frame(maxWidth: .infinity)
                     .background(theme.colors.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             if showsPrice {
-                Text(settings.text("永久解锁 · 一次买断", "Full Access · One-Time Purchase"))
+                Text(perStrategyCaption)
                     .font(theme.type.caption)
                     .foregroundStyle(theme.colors.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Text(price)
                 .font(theme.type.price(showingAmount: showsPrice))
@@ -1096,11 +1194,15 @@ struct FullAccessPaywallContent: View {
             .disabled(!canPurchase)
             .accessibilityIdentifier(identifier + ".purchase")
             if !settings.hasFullAccess {
+                Text(settings.text("无广告 · 支持家人共享", "Ad-free · Family Sharing"))
+                    .font(theme.type.label)
+                    .foregroundStyle(theme.colors.secondary)
+                    .multilineTextAlignment(.center)
                 Button(action: continueFree) {
                     Text(entry == .onboarding
                          ? settings.text("先免费体验", "Continue for Free")
                          : settings.text("暂不解锁", "Not Now"))
-                        .font(.system(size: 15, weight: .regular))
+                        .font(theme.type.action)
                         .foregroundStyle(theme.colors.secondary)
                         .frame(minHeight: 36)
                         .padding(.horizontal, 16)
@@ -1110,21 +1212,51 @@ struct FullAccessPaywallContent: View {
                 .disabled(!canLeave)
                 .accessibilityIdentifier(identifier + ".free")
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: compact ? theme.metrics.small : theme.metrics.gap) { links }
-                    .fixedSize(horizontal: true, vertical: false)
-                VStack(spacing: 0) {
-                    if !settings.hasFullAccess { restoreLink }
-                    termsLink
-                    privacyLink
-                }
-            }
-            .font(theme.type.note)
-            .buttonStyle(.plain)
-            .foregroundStyle(theme.colors.secondary)
+            PaywallLinks(compact: compact, identifier: identifier, restore: restore)
         }
         .padding(.horizontal, split ? theme.metrics.inset : theme.metrics.padding)
         .padding(.bottom, compact ? 0 : theme.metrics.small)
+    }
+
+    private var price: String {
+        if settings.hasFullAccess { return settings.text("已永久解锁", "Full Access Unlocked") }
+        if let product = settings.fullAccessProduct { return product.displayPrice }
+        return settings.text(settings.isFullAccessProductUnavailable ? "暂时无法获取价格" : "正在获取价格…",
+                             settings.isFullAccessProductUnavailable ? "Price unavailable" : "Loading price…")
+    }
+
+    private var purchaseTitle: String {
+        if settings.hasFullAccess { return settings.text("开始使用", "Get Started") }
+        if settings.isStoreOperationInProgress {
+            return settings.text(settings.isRestoringFullAccess ? "正在恢复购买…" : "正在处理…",
+                                 settings.isRestoringFullAccess ? "Restoring…" : "Processing…")
+        }
+        if settings.isFullAccessProductUnavailable { return settings.text("重试", "Retry") }
+        return settings.text("立即永久解锁", "Unlock Lifetime Access")
+    }
+}
+
+private struct PaywallLinks: View {
+    @Environment(\.sunTzuTheme) private var theme
+    @EnvironmentObject private var settings: AppSettingsLibrary
+
+    let compact: Bool
+    let identifier: String
+    let restore: () -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: compact ? theme.metrics.small : theme.metrics.gap) { links }
+                .fixedSize(horizontal: true, vertical: false)
+            VStack(spacing: 0) {
+                if !settings.hasFullAccess { restoreLink }
+                termsLink
+                privacyLink
+            }
+        }
+        .font(theme.type.label)
+        .buttonStyle(.plain)
+        .foregroundStyle(theme.colors.secondary)
     }
 
     @ViewBuilder private var links: some View {
@@ -1167,23 +1299,6 @@ struct FullAccessPaywallContent: View {
             LegalDocumentPage(document: .privacy).toolbar(.visible, for: .navigationBar)
         } label: { linkLabel(settings.text("隐私政策", "Privacy")) }
         .accessibilityLabel(settings.text("隐私政策", "Privacy Policy"))
-    }
-
-    private var price: String {
-        if settings.hasFullAccess { return settings.text("已永久解锁", "Full Access Unlocked") }
-        if let product = settings.fullAccessProduct { return product.displayPrice }
-        return settings.text(settings.isFullAccessProductUnavailable ? "暂时无法获取价格" : "正在获取价格…",
-                             settings.isFullAccessProductUnavailable ? "Price unavailable" : "Loading price…")
-    }
-
-    private var purchaseTitle: String {
-        if settings.hasFullAccess { return settings.text("开始使用", "Get Started") }
-        if settings.isStoreOperationInProgress {
-            return settings.text(settings.isRestoringFullAccess ? "正在恢复购买…" : "正在处理…",
-                                 settings.isRestoringFullAccess ? "Restoring…" : "Processing…")
-        }
-        if settings.isFullAccessProductUnavailable { return settings.text("重试", "Retry") }
-        return settings.text("立即永久解锁", "Unlock Lifetime Access")
     }
 }
 

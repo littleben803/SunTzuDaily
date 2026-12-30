@@ -78,14 +78,14 @@ public struct SunTzuInteraction: Sendable {
 }
 
 public enum SunTzuTab: String, CaseIterable, Sendable {
-    case today, library, wallpaper, yearbook, settings
+    case today, library, playbook, wallpaper, settings
 
     public func title(_ locale: Locale) -> String {
         switch self {
         case .today: locale.calendarText("今日", "Today")
         case .library: locale.calendarText("漫画", "Comics")
         case .wallpaper: locale.calendarText("壁纸", "Wallpaper")
-        case .yearbook: locale.calendarText("年度册", "Calendar")
+        case .playbook: locale.calendarText("锦囊", "Playbook")
         case .settings: locale.calendarText("设置", "Settings")
         }
     }

@@ -2,9 +2,9 @@
 
 ## 今日卡片与壁纸
 
-主 App 按月日从 `DailyArtwork/StrategyPortraits/index.json` 取金句、出处、画面及各自排版。今日卡片、壁纸、Widget 和设置预览共用宿主 App 内的 366 张原尺寸 AVIF 手绘（CRF 32）。全年按验收表对应月日，2 月 29 日为 Q060，3 月 1 日始终为 Q061。卡片和收藏直接使用 Q001 至 Q366。平年跳过 Q060。开发版升级后清除旧收藏，不做 ID 转换。今日卡片按语言显示简体中文、繁体中文或英文译文。
+主 App 按月日从 `DailyArtwork/StrategyPortraits/index.json` 取金句、出处、画面及各自排版。今日卡片、壁纸、Widget 和设置预览共用宿主 App 内的 366 张原尺寸 AVIF 手绘（CRF 38）。全年按验收表对应月日，2 月 29 日为 Q060，3 月 1 日始终为 Q061。卡片和收藏直接使用 Q001 至 Q366。平年跳过 Q060。开发版升级后清除旧收藏，不做 ID 转换。今日卡片按语言显示简体中文、繁体中文或英文译文。
 
-正式 AVIF 和索引随工程维护，日常构建无需导入原图。`Brand.xcassets/StrategyComics` 中的 2,017 格漫画采用 AVIF CRF 38，最大宽度 1224 px，等比缩小，窄图不放大。保留原有数据集名称和漫画索引。
+正式 AVIF 和索引随工程维护，日常构建无需导入原图。`Brand.xcassets/StrategyComics` 中的 2,017 格漫画采用 AVIF CRF 42，长边最大 1080 px，等比缩小，窄图不放大。保留原有数据集名称和漫画索引（`StrategyIndex.dataset/index.zlib`）。
 
 ## 高清原图归档
 

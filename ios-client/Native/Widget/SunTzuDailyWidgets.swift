@@ -84,7 +84,7 @@ struct DesktopSunTzuWidget: Widget {
                 .environment(\.locale, Locale(identifier: $0.languageCode))
         }
         .configurationDisplayName(Text(Locale.current.calendarText("孙子兵法日历", "Sun Tzu Daily")))
-        .description(Text(Locale.current.calendarText("欣赏手绘插画，查看当天日期和金句。", "Hand-drawn artwork with today’s date and quote.")))
+        .description(Text(Locale.current.calendarText("查看当天日期与《美人计》插画和金句。永久解锁后，可分别开启每日更换。", "See today’s date with art and a quote from The Beauty Stratagem. Unlock daily updates for either or both.")))
         .supportedFamilies(desktopFamilies)
         .contentMarginsDisabled()
     }

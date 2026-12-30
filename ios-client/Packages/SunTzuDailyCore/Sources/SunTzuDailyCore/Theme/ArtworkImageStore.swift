@@ -45,6 +45,7 @@ public actor ArtworkImageStore {
         var order: [ArtworkRequest.Source] = []
         var cost = 0
         var generation: UInt64 = 0
+        var visibleLoads = 0
         var resumePrefetch = ContinuousClock.now
 
         mutating func lookup(_ request: ArtworkRequest) -> ArtworkBitmap? {
@@ -79,7 +80,8 @@ public actor ArtworkImageStore {
         _ = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification,
                                                     object: nil, queue: nil) { [cache] _ in
             cache.withLock { state in
-                state = Cache(generation: state.generation &+ 1, resumePrefetch: .now + .seconds(15))
+                state = Cache(generation: state.generation &+ 1, visibleLoads: state.visibleLoads,
+                              resumePrefetch: .now + .seconds(15))
             }
         }
     }
@@ -90,7 +92,12 @@ public actor ArtworkImageStore {
 
     public nonisolated func load(_ request: ArtworkRequest) async -> ArtworkBitmap? {
         if let hit = cached(request) { return hit }
-        return await prepare(request, generation: cache.withLock { $0.generation }, prefetch: false)
+        let generation = cache.withLock { state in
+            state.visibleLoads += 1
+            return state.generation
+        }
+        defer { cache.withLock { $0.visibleLoads -= 1 } }
+        return await prepare(request, generation: generation, prefetch: false)
     }
 
     fileprivate nonisolated func prefetch(_ request: ArtworkRequest) async {
@@ -104,7 +111,8 @@ public actor ArtworkImageStore {
     // No suspension between the second lookup and insertion. Concurrent requests for
     // the same pixels coalesce, and cancelled offscreen work is skipped before decoding.
     private func prepare(_ request: ArtworkRequest, generation: UInt64, prefetch: Bool) -> ArtworkBitmap? {
-        if prefetch && cache.withLock({ $0.generation != generation }) { return nil }
+        // Drop queued lookahead if another tab has since submitted a visible miss.
+        if prefetch && cache.withLock({ $0.generation != generation || $0.visibleLoads > 0 }) { return nil }
         guard !Task.isCancelled else { return nil }
         if let hit = cached(request) { return hit }
         assert(!Thread.isMainThread)

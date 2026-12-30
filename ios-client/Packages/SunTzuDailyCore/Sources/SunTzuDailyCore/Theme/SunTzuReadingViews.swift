@@ -275,16 +275,23 @@ public struct SunTzuDetailCard<Reading: View>: View {
     private let comic: ComicPage?
     private let close: () -> Void
     private let source: () -> Void
+    private let isSaved: Bool?
+    private let toggleSave: (() -> Void)?
+    private let share: (() -> Void)?
     private let showsReadingPicker: Bool
     private let reading: (SunTzuReadingSection) -> Reading
 
     public init(_ card: SunTzuCardContent, selection: Binding<SunTzuReadingSection>,
                 comic: ComicPage? = nil, showsReadingPicker: Bool = true,
+                isSaved: Bool? = nil, onToggleSave: (() -> Void)? = nil, onShare: (() -> Void)? = nil,
                 onClose: @escaping () -> Void, onSource: @escaping () -> Void,
                 @ViewBuilder reading: @escaping (SunTzuReadingSection) -> Reading) {
         self.card = card
         self.comic = comic
         self.showsReadingPicker = showsReadingPicker
+        self.isSaved = isSaved
+        toggleSave = onToggleSave
+        share = onShare
         _selection = selection
         close = onClose
         source = onSource
@@ -367,9 +374,26 @@ public struct SunTzuDetailCard<Reading: View>: View {
         .padding(.bottom, m.padding)
         .background { heroArtwork(headroom: headroom) }
         .overlay(alignment: .topTrailing) {
-            closeButton
-                .shadow(color: .white.opacity(0.75), radius: 1, y: 1)
-                .padding(.top, m.gap).padding(.trailing, m.padding)
+            HStack(spacing: m.small) {
+                if let share {
+                    Button(action: share) { Image(systemName: "square.and.arrow.up") }
+                        .buttonStyle(SunTzuArtworkButtonStyle())
+                        .accessibilityIdentifier("reading.share")
+                        .accessibilityLabel(locale.calendarText("分享日签", "Share Card"))
+                }
+                if let isSaved, let toggleSave {
+                    Button(action: toggleSave) {
+                        Image(systemName: isSaved ? theme.icons.saved : theme.icons.favorite)
+                            .foregroundStyle(isSaved ? theme.colors.premium : theme.colors.ink)
+                    }
+                    .buttonStyle(SunTzuArtworkButtonStyle())
+                    .accessibilityIdentifier("reading.bookmark")
+                    .accessibilityLabel(isSaved ? locale.calendarText("取消收藏", "Remove from saved") : locale.calendarText("收藏", "Save"))
+                }
+                closeButton
+            }
+            .shadow(color: .white.opacity(0.75), radius: 1, y: 1)
+            .padding(.top, m.gap).padding(.trailing, m.padding)
         }
     }
 

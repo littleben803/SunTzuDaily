@@ -3,7 +3,8 @@ import SwiftUI
 
 @available(iOS 17, *)
 private extension ComicChapter {
-    @MainActor var pages: [ComicPage] { StrategyComics.pages.filter { $0.chapter == self } }
+    @MainActor var volume: ComicIndex.Volume? { StrategyComics.index?.volumes[self] }
+    @MainActor var pages: [ComicPage] { volume?.pages ?? [] }
 
     private static let chineseNumber: NumberFormatter = {
         let formatter = NumberFormatter()
@@ -192,10 +193,17 @@ private struct ComicTarget: Identifiable, Equatable, Sendable {
     let chapter: ComicChapter
     let entry: ComicEntryPoint
     var start: String? = nil
+    var requiresFullChapter: Bool = false
     var id: ComicChapter { chapter }
 
+    func accessLevel(hasFullAccess: Bool) -> ComicAccessLevel {
+        entry.accessLevel(for: chapter, hasFullAccess: hasFullAccess)
+    }
+
     func allowsReading(hasFullAccess: Bool) -> Bool {
-        entry.allows(chapter, hasFullAccess: hasFullAccess)
+        let level = accessLevel(hasFullAccess: hasFullAccess)
+        if requiresFullChapter { return level == .full }
+        return true
     }
 }
 
@@ -209,15 +217,19 @@ private extension EnvironmentValues {
 public extension View {
     func comicReader<Paywall: View>(
         hasFullAccess: @escaping @MainActor () -> Bool,
+        onChapterCompleted: (@MainActor (ComicChapter) -> Void)? = nil,
         @ViewBuilder paywall: @escaping () -> Paywall
     ) -> some View {
-        modifier(ComicPresentation(hasFullAccess: hasFullAccess, paywall: paywall))
+        modifier(ComicPresentation(hasFullAccess: hasFullAccess,
+                                   onChapterCompleted: onChapterCompleted,
+                                   paywall: paywall))
     }
 }
 
 @available(iOS 17, *)
 private struct ComicPresentation<Paywall: View>: ViewModifier {
     let hasFullAccess: @MainActor () -> Bool
+    let onChapterCompleted: (@MainActor (ComicChapter) -> Void)?
     let paywall: () -> Paywall
     @State private var reading: ComicTarget?
     @State private var pending: ComicTarget?
@@ -238,7 +250,13 @@ private struct ComicPresentation<Paywall: View>: ViewModifier {
             }
             .fullScreenCover(isPresented: $showsPaywall, onDismiss: finishPaywall, content: paywall)
             .fullScreenCover(item: $reading) { target in
-                StrategyReader(chapter: target.chapter, start: target.start)
+                StrategyReader(
+                    chapter: target.chapter,
+                    start: target.start,
+                    hasFullAccess: hasFullAccess,
+                    onChapterCompleted: onChapterCompleted,
+                    paywall: paywall
+                )
             }
             .onChange(of: hasFullAccess()) { _, owns in
                 if let reading, !reading.allowsReading(hasFullAccess: owns) { self.reading = nil }
@@ -258,10 +276,11 @@ public struct ComicShelf: View {
     @Environment(\.locale) private var locale
 
     @State private var book: ComicBook = .artOfWar
+    @State private var completedIDs: Set<String> = []
     @Environment(\.comicFullAccess) private var hasFullAccess
     @Environment(\.comicRequest) private var request
 
-    private func isLocked(_ chapter: ComicChapter) -> Bool {
+    private func isPreviewOnly(_ chapter: ComicChapter) -> Bool {
         !ComicEntryPoint.library.allows(chapter, hasFullAccess: hasFullAccess)
     }
 
@@ -282,8 +301,11 @@ public struct ComicShelf: View {
             }
             .padding(.horizontal, m.padding)
             bookPicker
+            progressStrip
 
-            if chapters.isEmpty {
+            if StrategyComics.index == nil {
+                SunTzuProgress().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if chapters.isEmpty {
                 SunTzuStatusView(.error, message: locale.calendarText("漫画未能加载", "Comics unavailable"))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -291,6 +313,43 @@ public struct ComicShelf: View {
             }
         }
         .background(theme.colors.paper.ignoresSafeArea())
+        .task { await StrategyComics.prepare() }
+        .onReceive(NotificationCenter.default.publisher(for: .sunTzuReadingProgressDidChange)) { _ in
+            completedIDs = ReadingProgressStore.completedComicIDs()
+        }
+        .onAppear {
+            completedIDs = ReadingProgressStore.completedComicIDs()
+        }
+    }
+
+    private var progressStrip: some View {
+        let total = ComicChapter.allCases.count
+        let done = completedIDs.count
+        let streak = ReadingProgressStore.currentStreak()
+        return HStack(spacing: theme.metrics.gap) {
+            Label(locale.calendarText("已完读 \(done)/\(total) 篇", "\(done)/\(total) comics read"),
+                  systemImage: theme.icons.library)
+                .font(theme.type.caption)
+                .foregroundStyle(theme.colors.secondary)
+            if streak > 0 {
+                Text("·")
+                    .font(theme.type.caption)
+                    .foregroundStyle(theme.colors.secondary.opacity(0.6))
+                    .accessibilityHidden(true)
+                Text(locale.calendarText("连续研读 \(streak) 天", "\(streak)-day streak"))
+                    .font(theme.type.caption)
+                    .foregroundStyle(theme.colors.accent)
+            }
+            Spacer(minLength: 0)
+            if !hasFullAccess {
+                Text(locale.calendarText("全书可试读第 1 章", "Ch. 1 free to preview"))
+                    .font(theme.type.label)
+                    .foregroundStyle(theme.colors.accent)
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.85)
+        .padding(.horizontal, theme.metrics.padding)
     }
 
     private var bookPicker: some View {
@@ -318,11 +377,12 @@ public struct ComicShelf: View {
                 ComicWaterfall(columns: columns, spacing: wide ? m.padding : m.inset) {
                     ForEach(chapters) { chapter in
                         VStack(spacing: m.inset) {
-                            let locked = isLocked(chapter)
-                            ComicVolume(chapter: chapter, locked: locked) {
+                            let previewOnly = isPreviewOnly(chapter)
+                            let completed = completedIDs.contains(chapter.rawValue)
+                            ComicVolume(chapter: chapter, previewOnly: previewOnly, completed: completed) {
                                 request.wrappedValue = ComicTarget(chapter: chapter, entry: .library)
                             }
-                            if !isPad && wide { ComicDirectory(chapter: chapter, locked: locked) }
+                            if !isPad && wide { ComicDirectory(chapter: chapter, previewOnly: previewOnly) }
                         }
                     }
                 }
@@ -346,7 +406,11 @@ public struct ComicShelf: View {
                                 request.wrappedValue = ComicTarget(chapter: chapter, entry: .library)
                             } label: {
                                 Text(chapter.shelfNumber(locale) + " · " + chapter.title(locale))
-                                if isLocked(chapter) { Image(systemName: theme.icons.locked) }
+                                if completedIDs.contains(chapter.rawValue) {
+                                    Image(systemName: theme.icons.check)
+                                } else if isPreviewOnly(chapter) {
+                                    Image(systemName: theme.icons.locked)
+                                }
                             }
                             .accessibilityIdentifier("comics.jump." + chapter.id)
                         }
@@ -382,14 +446,24 @@ private struct ComicWaterfall: Layout {
         }
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? 360
-        let height = frames(width: width, subviews: subviews).map(\.maxY).max() ?? 0
-        return CGSize(width: width, height: height)
+    struct Cache {
+        var width: CGFloat?
+        var frames: [CGRect] = []
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (view, frame) in zip(subviews, frames(width: bounds.width, subviews: subviews)) {
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        let width = proposal.width ?? 360
+        cache.width = width
+        cache.frames = frames(width: width, subviews: subviews)
+        return CGSize(width: width, height: cache.frames.lazy.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        // SwiftUI can place at a different width than the last sizing proposal.
+        let positions = cache.width == bounds.width ? cache.frames : frames(width: bounds.width, subviews: subviews)
+        for (view, frame) in zip(subviews, positions) {
             view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
                        anchor: .topLeading, proposal: .init(frame.size))
         }
@@ -402,14 +476,20 @@ private struct ComicDirectory: View {
     @Environment(\.locale) private var locale
     @Environment(\.comicRequest) private var request
     let chapter: ComicChapter
-    let locked: Bool
+    let previewOnly: Bool
 
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(chapter.pages.enumerated()), id: \.element.id) { index, page in
+                let sectionLocked = previewOnly && index > 0
                 SunTzuDivider()
                 Button {
-                    request.wrappedValue = ComicTarget(chapter: chapter, entry: .library, start: page.panels.first?.id)
+                    request.wrappedValue = ComicTarget(
+                        chapter: chapter,
+                        entry: .library,
+                        start: page.panels.first?.id,
+                        requiresFullChapter: sectionLocked
+                    )
                 } label: {
                     HStack(spacing: theme.metrics.gap) {
                         theme.type.dateText(String(format: "%02d", index + 1), role: .caption)
@@ -417,7 +497,7 @@ private struct ComicDirectory: View {
                         Text(page.title(locale)).font(theme.type.action)
                             .multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
-                        Image(systemName: locked ? theme.icons.locked : theme.icons.more).font(theme.type.caption)
+                        Image(systemName: sectionLocked ? theme.icons.locked : theme.icons.more).font(theme.type.caption)
                             .foregroundStyle(theme.colors.secondary)
                     }
                     .frame(minHeight: theme.metrics.hit)
@@ -439,13 +519,15 @@ private struct ComicVolume: View {
     @AppStorage private var progress: String
     @State private var nearViewport = false
     let chapter: ComicChapter
-    let locked: Bool
+    let previewOnly: Bool
+    let completed: Bool
     let open: () -> Void
 
-    init(chapter: ComicChapter, locked: Bool, open: @escaping () -> Void) {
+    init(chapter: ComicChapter, previewOnly: Bool, completed: Bool, open: @escaping () -> Void) {
         self.chapter = chapter
         self.open = open
-        self.locked = locked
+        self.previewOnly = previewOnly
+        self.completed = completed
         _progress = AppStorage(wrappedValue: "", chapter.progressKey)
     }
 
@@ -485,17 +567,36 @@ private struct ComicVolume: View {
     var body: some View {
         let m = theme.metrics
         let pages = chapter.pages
-        let panels = pages.flatMap(\.panels)
+        let panels = chapter.volume?.panels ?? []
         let position = panels.firstIndex { $0.id == progress } ?? 0
         Button(action: open) {
             VStack(alignment: .leading, spacing: m.small) {
                 // Measure every card, but load artwork only in and just beyond the viewport.
-                let cover = ComicCover(panels: panels, ratio: 3 / 2, load: nearViewport)
-                Group {
-                    if locked {
-                        cover.modifier(SunTzuLockedPreview(cornerRadius: m.keyRadius))
-                    } else {
-                        cover
+                let cover = ComicCover(coverID: chapter.volume?.shelfCover, ratio: 3 / 2, load: nearViewport)
+                cover
+                .overlay(alignment: .topTrailing) {
+                    if completed {
+                        HStack(spacing: 3) {
+                            Image(systemName: theme.icons.check)
+                            Text(locale.calendarText("已完读", "Read"))
+                        }
+                        .font(theme.type.label)
+                        .foregroundStyle(theme.colors.onPrimary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(theme.colors.ink.opacity(0.72), in: Capsule())
+                        .padding(m.small)
+                    } else if previewOnly {
+                        HStack(spacing: 3) {
+                            Image(systemName: theme.icons.locked)
+                            Text(locale.calendarText("试读第1章", "Preview"))
+                        }
+                        .font(theme.type.label)
+                        .foregroundStyle(theme.colors.onPrimary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(theme.colors.accent.opacity(0.88), in: Capsule())
+                        .padding(m.small)
                     }
                 }
                 .overlay(alignment: .bottomLeading) {
@@ -528,7 +629,9 @@ private struct ComicVolume: View {
             .multilineTextAlignment(.leading)
         }
         .buttonStyle(SunTzuKeyStyle(.card))
-        .accessibilityValue(locked ? locale.calendarText("已锁定", "Locked") : "")
+        .accessibilityValue(completed
+                            ? locale.calendarText("已完读", "Read")
+                            : (previewOnly ? locale.calendarText("可试读第 1 章", "Chapter 1 preview available") : ""))
         .accessibilityIdentifier("comics.volume." + chapter.id)
     }
 }
@@ -536,15 +639,9 @@ private struct ComicVolume: View {
 @available(iOS 17, *)
 private struct ComicCover: View {
     @Environment(\.sunTzuTheme) private var theme
-    let panels: [ComicPanel]
+    let coverID: String?
     let ratio: CGFloat
     var load = true
-
-    // Choose a landscape panel close to the frame so aspect fill crops as little as possible.
-    private var coverID: String? {
-        panels.lazy.filter { $0.ratio > 1 }
-            .min { abs($0.ratio - ratio) < abs($1.ratio - ratio) }?.id
-    }
 
     var body: some View {
         Color.clear.aspectRatio(ratio, contentMode: .fit)
@@ -574,7 +671,7 @@ private struct ComicCardLabel: View {
     var body: some View {
         let m = theme.metrics
         HStack(spacing: m.gap) {
-            ComicCover(panels: chapter.pages.flatMap(\.panels), ratio: 4 / 3)
+            ComicCover(coverID: chapter.volume?.detailCover, ratio: 4 / 3)
                 .frame(maxWidth: typeSize.isAccessibilitySize ? 84 : 120)
             VStack(alignment: .leading, spacing: m.small) {
                 Text(title).font(theme.type.subtitle)
@@ -609,7 +706,7 @@ public struct ComicDetailLink: View {
 }
 
 @available(iOS 17, *)
-private struct StrategyReader: View {
+private struct StrategyReader<Paywall: View>: View {
     private struct Frame: Identifiable {
         let section: Int
         let page: ComicPage
@@ -621,44 +718,133 @@ private struct StrategyReader: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.sunTzuTheme) private var theme
+    @State private var currentChapter: ComicChapter
     @State private var position: String?
     @State private var pendingJump: String?
     @State private var collapsedSections: Set<String> = []
     @GestureState private var dragOffset: CGFloat?
     @State private var showReturnButton = false
     @State private var lastScroll = ContinuousClock.now
-    @AppStorage private var saved: String
-    let chapter: ComicChapter
-    private let frames: [Frame]
+    @State private var openedAt = ContinuousClock.now
+    @State private var reachedEnd = false
+    @State private var completedChapterInSession: ComicChapter?
+    @State private var showsPaywall = false
+    @State private var fullAccessSnapshot: Bool
+    @State private var deferredStartID: String?
+    @State private var deferredSectionNumber: Int?
+    let hasFullAccess: @MainActor () -> Bool
+    let onChapterCompleted: (@MainActor (ComicChapter) -> Void)?
+    let paywall: () -> Paywall
 
-    init(chapter: ComicChapter, start: String? = nil) {
-        self.chapter = chapter
-        var content = chapter.pages.enumerated().flatMap { index, page in
+    init(chapter: ComicChapter,
+         start: String? = nil,
+         hasFullAccess: @escaping @MainActor () -> Bool,
+         onChapterCompleted: (@MainActor (ComicChapter) -> Void)?,
+         paywall: @escaping () -> Paywall) {
+        self.hasFullAccess = hasFullAccess
+        self.onChapterCompleted = onChapterCompleted
+        self.paywall = paywall
+        let unlocked = hasFullAccess()
+        _fullAccessSnapshot = State(initialValue: unlocked)
+        _currentChapter = State(initialValue: chapter)
+        let preview = !ComicEntryPoint.library.allows(chapter, hasFullAccess: unlocked)
+        let visiblePages = preview ? Array(chapter.pages.prefix(1)) : chapter.pages
+        let initialFrames = Self.buildFrames(from: visiblePages)
+        let saved = UserDefaults.standard.string(forKey: chapter.progressKey) ?? ""
+        let candidate = preview ? nil : (start ?? saved)
+        let first = initialFrames.first(where: { $0.id == candidate })?.id ?? initialFrames.first?.id
+        _position = State(initialValue: first)
+        _pendingJump = State(initialValue: first)
+        if preview, let start,
+           let sectionIdx = chapter.pages.firstIndex(where: { $0.panels.contains { $0.id == start } }),
+           sectionIdx > 0 {
+            _deferredStartID = State(initialValue: start)
+            _deferredSectionNumber = State(initialValue: sectionIdx + 1)
+        } else {
+            _deferredStartID = State(initialValue: nil)
+            _deferredSectionNumber = State(initialValue: nil)
+        }
+    }
+
+    private static func buildFrames(from pages: [ComicPage]) -> [Frame] {
+        var content = pages.enumerated().flatMap { index, page in
             page.panels.map { Frame(section: index + 1, page: page, panel: $0) }
         }
         for index in content.indices.dropLast() {
             content[index].nextID = content[index + 1].id
         }
-        frames = content
-        let progress = AppStorage(wrappedValue: "", chapter.progressKey)
-        let target = start ?? progress.wrappedValue
-        let first = content.first(where: { $0.id == target })?.id ?? content.first?.id
-        _position = State(initialValue: first)
-        _pendingJump = State(initialValue: first)
-        _saved = progress
+        return content
+    }
+
+    private var isPreviewOnly: Bool {
+        !ComicEntryPoint.library.allows(currentChapter, hasFullAccess: fullAccessSnapshot)
+    }
+
+    private var visiblePages: [ComicPage] {
+        let all = currentChapter.pages
+        return isPreviewOnly ? Array(all.prefix(1)) : all
+    }
+
+    private var frames: [Frame] {
+        Self.buildFrames(from: visiblePages)
+    }
+
+    private var remainingSectionsCount: Int {
+        max(0, currentChapter.pages.count - 1)
+    }
+
+    private func saveProgress(_ id: String?) {
+        guard let id, !id.isEmpty else { return }
+        UserDefaults.standard.set(id, forKey: currentChapter.progressKey)
+    }
+
+    private func evaluateCompletion(at index: Int, total: Int) {
+        guard !isPreviewOnly, total > 0, index >= total - 1 else { return }
+        reachedEnd = true
+        if openedAt.duration(to: .now) >= .seconds(20) {
+            ReadingProgressStore.markComicCompleted(currentChapter)
+            completedChapterInSession = currentChapter
+        }
+    }
+
+    private func switchToChapter(_ next: ComicChapter) {
+        if reachedEnd, !isPreviewOnly, openedAt.duration(to: .now) >= .seconds(20) {
+            ReadingProgressStore.markComicCompleted(currentChapter)
+            completedChapterInSession = currentChapter
+        }
+        saveProgress(position)
+        currentChapter = next
+        fullAccessSnapshot = hasFullAccess()
+        deferredStartID = nil
+        deferredSectionNumber = nil
+        collapsedSections.removeAll()
+        reachedEnd = false
+        openedAt = .now
+        showReturnButton = false
+        let preview = !ComicEntryPoint.library.allows(next, hasFullAccess: fullAccessSnapshot)
+        let pages = preview ? Array(next.pages.prefix(1)) : next.pages
+        let nextFrames = Self.buildFrames(from: pages)
+        let saved = UserDefaults.standard.string(forKey: next.progressKey) ?? ""
+        let target = preview ? nextFrames.first?.id : (nextFrames.first(where: { $0.id == saved })?.id ?? nextFrames.first?.id)
+        position = target
+        pendingJump = target
     }
 
     var body: some View {
         let m = theme.metrics
-        let current = frames.firstIndex { $0.id == position } ?? 0
+        let activeFrames = frames
+        let current = activeFrames.firstIndex { $0.id == position } ?? 0
         ScrollViewReader { proxy in
             VStack(spacing: 0) {
-                readerHeader { scrollToBeginning(proxy) }
-                ProgressView(value: Double(current + 1), total: Double(max(1, frames.count)))
+                readerHeader { scrollToBeginning(proxy, in: activeFrames) }
+                ProgressView(value: Double(current + 1), total: Double(max(1, activeFrames.count)))
                     .tint(theme.colors.accent)
+                if isPreviewOnly {
+                    previewBanner
+                }
                 ScrollView {
                     LazyVStack(spacing: m.inset) {
-                        ForEach(frames) { frame in
+                        ForEach(activeFrames) { frame in
                             VStack(alignment: .leading, spacing: m.gap) {
                                 if frame.panel.id == frame.page.panels.first?.id {
                                     sectionHeader(frame)
@@ -677,6 +863,12 @@ private struct StrategyReader: View {
                                 proxy.scrollTo(frame.id, anchor: .top)
                                 pendingJump = nil
                             }
+                        }
+
+                        if isPreviewOnly {
+                            previewUnlockCard
+                        } else if let next = currentChapter.nextChapter {
+                            nextChapterCard(next)
                         }
                     }
                     .scrollTargetLayout()
@@ -711,7 +903,7 @@ private struct StrategyReader: View {
                 .overlay(alignment: .bottomTrailing) {
                     ZStack {
                         if showReturnButton && current > 0 {
-                            returnButton { scrollToBeginning(proxy) }
+                            returnButton { scrollToBeginning(proxy, in: activeFrames) }
                                 .padding(m.inset)
                                 .transition(.opacity)
                                 .task { await hideAfterScrolling() }
@@ -720,13 +912,130 @@ private struct StrategyReader: View {
                     .animation(theme.reduceMotion ? nil : .easeOut(duration: 0.18), value: showReturnButton)
                 }
             }
-            .onChange(of: position) { _, id in if let id { saved = id } }
-            .onDisappear { if let position { saved = position } }
+            .onChange(of: position) { _, id in
+                saveProgress(id)
+                if let id, let idx = activeFrames.firstIndex(where: { $0.id == id }) {
+                    evaluateCompletion(at: idx, total: activeFrames.count)
+                }
+            }
+            .onDisappear {
+                saveProgress(position)
+                if reachedEnd, !isPreviewOnly, openedAt.duration(to: .now) >= .seconds(20) {
+                    ReadingProgressStore.markComicCompleted(currentChapter)
+                    completedChapterInSession = currentChapter
+                }
+                if let completed = completedChapterInSession {
+                    onChapterCompleted?(completed)
+                }
+            }
         }
         .background(theme.colors.paper.ignoresSafeArea())
         .foregroundStyle(theme.colors.ink)
         .tint(theme.colors.accent)
+        .fullScreenCover(isPresented: $showsPaywall, onDismiss: {
+            let nowUnlocked = hasFullAccess()
+            fullAccessSnapshot = nowUnlocked
+            if nowUnlocked, let jumpID = deferredStartID {
+                position = jumpID
+                pendingJump = jumpID
+                deferredStartID = nil
+                deferredSectionNumber = nil
+            }
+        }, content: paywall)
         .accessibilityAction(.escape) { dismiss() }
+    }
+
+    private var previewBanner: some View {
+        let m = theme.metrics
+        let bannerText: String = if let section = deferredSectionNumber {
+            locale.calendarText(
+                "本句对应第 \(section) 章 · 先试读第 1 章，解锁直达",
+                "Quote in Ch. \(section) · Previewing Ch. 1, unlock to jump there"
+            )
+        } else {
+            locale.calendarText(
+                "免费试读第 1 章 · 本篇共 \(currentChapter.pages.count) 章",
+                "Free Chapter 1 preview · \(currentChapter.pages.count) chapters total"
+            )
+        }
+        return HStack(spacing: m.small) {
+            Text(bannerText)
+                .font(theme.type.caption)
+                .foregroundStyle(theme.colors.accent)
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
+            Spacer(minLength: m.small)
+            Button { showsPaywall = true } label: {
+                Text(locale.calendarText("解锁全篇", "Unlock All"))
+                    .font(theme.type.label)
+                    .foregroundStyle(theme.colors.onPrimary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(theme.colors.accent, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("comics.previewBanner.unlock")
+        }
+        .padding(.horizontal, m.inset)
+        .padding(.vertical, m.small)
+        .background(theme.colors.accent.opacity(0.08))
+    }
+
+    private var previewUnlockCard: some View {
+        let m = theme.metrics
+        let shape = RoundedRectangle(cornerRadius: m.compactCardRadius, style: .continuous)
+        return VStack(spacing: m.gap) {
+            Image(systemName: theme.icons.crown)
+                .font(theme.type.symbol(size: 24, weight: .semibold))
+                .foregroundStyle(theme.colors.premium)
+                .accessibilityHidden(true)
+            Text(locale.calendarText("第 1 章试读完毕", "End of Chapter 1 Preview"))
+                .font(theme.type.heading)
+                .foregroundStyle(theme.colors.ink)
+            Text(locale.calendarText(
+                "《\(currentChapter.title(locale))》后续还有 \(remainingSectionsCount) 章全彩漫画与实战解析。一次买断，永久畅读全部 49 篇 2,017 格兵法画卷。",
+                "\(remainingSectionsCount) more full-color chapters await in \(currentChapter.title(locale)). Pay once to unlock all 49 comics forever."
+            ))
+                .font(theme.type.action)
+                .foregroundStyle(theme.colors.secondary)
+                .multilineTextAlignment(.center)
+                .lineSpacing(m.fine)
+                .fixedSize(horizontal: false, vertical: true)
+            Button { showsPaywall = true } label: {
+                Text(locale.calendarText("立即永久解锁全篇", "Unlock Full Comic Forever"))
+                    .font(theme.type.subtitle)
+                    .frame(maxWidth: .infinity, minHeight: m.hit)
+            }
+            .buttonStyle(SunTzuKeyStyle(.primary))
+            .accessibilityIdentifier("comics.previewCard.unlock")
+        }
+        .padding(m.padding)
+        .background(theme.colors.highlight.opacity(0.55), in: shape)
+        .overlay { shape.strokeBorder(theme.colors.accent.opacity(0.28), lineWidth: 1) }
+        .padding(.top, m.gap)
+    }
+
+    private func nextChapterCard(_ next: ComicChapter) -> some View {
+        let m = theme.metrics
+        let shape = RoundedRectangle(cornerRadius: m.compactCardRadius, style: .continuous)
+        return VStack(alignment: .leading, spacing: m.gap) {
+            Text(locale.calendarText("本篇已读完 · 继续下一篇", "Chapter Complete · Up Next"))
+                .font(theme.type.caption)
+                .foregroundStyle(theme.colors.accent)
+            Button { switchToChapter(next) } label: {
+                ComicCardLabel(
+                    chapter: next,
+                    title: next.shelfNumber(locale) + " · " + next.title(locale),
+                    subtitle: next.summary(locale)
+                )
+            }
+            .buttonStyle(SunTzuKeyStyle(.card))
+            .accessibilityIdentifier("comics.nextChapter." + next.id)
+        }
+        .padding(m.inset)
+        .background(theme.colors.highlight.opacity(0.35), in: shape)
+        .overlay { shape.strokeBorder(theme.colors.separator) }
+        .padding(.top, m.gap)
     }
 
     private func hideAfterScrolling() async {
@@ -743,8 +1052,8 @@ private struct StrategyReader: View {
         }
     }
 
-    private func scrollToBeginning(_ proxy: ScrollViewProxy) {
-        guard let first = frames.first else { return }
+    private func scrollToBeginning(_ proxy: ScrollViewProxy, in activeFrames: [Frame]) {
+        guard let first = activeFrames.first else { return }
         showReturnButton = false
         withAnimation(theme.reduceMotion ? nil : .easeOut(duration: 0.28)) {
             if position == first.id {
@@ -778,7 +1087,7 @@ private struct StrategyReader: View {
     private func readerHeader(scrollToTop: @escaping () -> Void) -> some View {
         let m = theme.metrics
         return ZStack(alignment: .leading) {
-            Text(chapter.title(locale))
+            Text(currentChapter.title(locale))
                 .font(theme.type.navigation)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, minHeight: m.hit)
@@ -822,7 +1131,7 @@ private struct StrategyReader: View {
                         .font(theme.type.subtitle)
                     Spacer(minLength: m.small)
                     Image(systemName: "chevron.down")
-                        .font(.subheadline.weight(.semibold))
+                        .font(theme.type.symbol(size: 14, weight: .semibold))
                         .rotationEffect(.degrees(expanded ? 180 : 0))
                         .foregroundStyle(theme.colors.secondary)
                 }

@@ -29,9 +29,10 @@ final class SunTzuThemeTests: XCTestCase {
     func testNavigationOrderAndSections() {
         let chinese = Locale(identifier: "zh-Hans")
         let english = Locale(identifier: "en_US")
-        XCTAssertEqual(SunTzuTab.allCases, [.today, .library, .wallpaper, .yearbook, .settings])
-        XCTAssertEqual(SunTzuTab.allCases.map { $0.title(chinese) }, ["今日", "漫画", "壁纸", "年度册", "设置"])
-        XCTAssertEqual(SunTzuTab.allCases.map { $0.title(english) }, ["Today", "Comics", "Wallpaper", "Calendar", "Settings"])
+        XCTAssertEqual(SunTzuTab.allCases, [.today, .library, .playbook, .wallpaper, .settings])
+        XCTAssertEqual(SunTzuTab.allCases.map { $0.title(chinese) }, ["今日", "漫画", "锦囊", "壁纸", "设置"])
+        XCTAssertEqual(SunTzuTab.allCases.map { $0.title(english) }, ["Today", "Comics", "Playbook", "Wallpaper", "Settings"])
+        XCTAssertEqual(SunTzuTab.playbook.title(Locale(identifier: "zh-Hant")), "錦囊")
         XCTAssertEqual(SunTzuTab.library.pageTitle(chinese), "原创漫画")
         XCTAssertEqual(SunTzuTab.library.pageTitle(english), "Original Comics")
         XCTAssertEqual(SunTzuTab.wallpaper.pageTitle(chinese), "高清壁纸")

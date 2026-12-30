@@ -83,7 +83,7 @@ public struct SunTzuThemePreview: View {
                     switch tab {
                     case .today: stack
                     case .library: shelf([15, 16, 17])
-                    case .yearbook: shelf([15, 16, 17])
+                    case .playbook: shelf([15, 16, 17])
                     case .wallpaper: wallpaper
                     case .settings: settingsSample
                     }

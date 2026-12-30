@@ -22,4 +22,16 @@ final class SavedCardsTests: XCTestCase {
         let data = Data(#"[{"id":"a","year":2028},{"id":"a","year":2029},{"id":"","year":1},{"id":"b","year":0}]"#.utf8)
         XCTAssertEqual(SavedCards(data: data).entries.map(\.id), ["a"])
     }
+
+    func testFreeLimitAllowsFiveAndAlwaysAllowsExistingOrFullAccess() {
+        var saved = SavedCards()
+        for index in 1...SavedCards.freeLimit {
+            let id = String(format: "Q%03d", index)
+            XCTAssertTrue(saved.canSave(id: id, hasFullAccess: false))
+            saved.set(true, id: id, year: 2026)
+        }
+        XCTAssertFalse(saved.canSave(id: "Q006", hasFullAccess: false))
+        XCTAssertTrue(saved.canSave(id: "Q001", hasFullAccess: false))
+        XCTAssertTrue(saved.canSave(id: "Q006", hasFullAccess: true))
+    }
 }

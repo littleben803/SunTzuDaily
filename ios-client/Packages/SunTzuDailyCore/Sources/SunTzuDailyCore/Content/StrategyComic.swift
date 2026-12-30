@@ -15,16 +15,26 @@ enum ComicBook: String, CaseIterable {
     }
 }
 
+public enum ComicAccessLevel: Equatable, Sendable {
+    case full
+    case firstSectionPreview
+}
+
 enum ComicEntryPoint: Sendable {
     case library, detail
 
-    func allows(_ chapter: ComicChapter, hasFullAccess: Bool) -> Bool {
-        if hasFullAccess { return true }
-        guard self == .library else { return false }
+    func accessLevel(for chapter: ComicChapter, hasFullAccess: Bool) -> ComicAccessLevel {
+        if hasFullAccess { return .full }
         switch chapter {
-        case .assessments, .campaign, .crossing, .relievingZhao: return true
-        default: return false
+        case .assessments, .campaign, .crossing, .relievingZhao:
+            return .full
+        default:
+            return .firstSectionPreview
         }
+    }
+
+    func allows(_ chapter: ComicChapter, hasFullAccess: Bool) -> Bool {
+        accessLevel(for: chapter, hasFullAccess: hasFullAccess) == .full
     }
 }
 
@@ -158,6 +168,14 @@ public enum ComicChapter: String, Decodable, CaseIterable, Identifiable, Sendabl
         }
     }
 
+    public var nextChapter: ComicChapter? {
+        let siblings = ComicChapter.allCases.filter { $0.isStratagem == isStratagem }
+        guard let index = siblings.firstIndex(of: self), siblings.indices.contains(index + 1) else {
+            return nil
+        }
+        return siblings[index + 1]
+    }
+
     var progressKey: String { "suntzudaily.comics.\(rawValue).position.v1" }
 }
 
@@ -226,5 +244,39 @@ public struct ComicPage: Decodable, Identifiable, Sendable {
     static func linked(to date: CalendarDate, in pages: [Self]) -> Self? {
         // A missing day means a library-only continuation. Legacy pages use December.
         pages.first { ($0.month ?? 12) == date.month && $0.day == date.day }
+    }
+}
+
+/// Built once from the bundled index. Preserve page and panel order for progress and previews.
+struct ComicIndex: Sendable {
+    struct Volume: Sendable {
+        let pages: [ComicPage]
+        let panels: [ComicPanel]
+        let shelfCover: String?
+        let detailCover: String?
+
+        init(pages: [ComicPage]) {
+            self.pages = pages
+            let panels = pages.flatMap(\.panels)
+            self.panels = panels
+            func cover(_ ratio: CGFloat) -> String? {
+                panels.lazy.filter { $0.ratio > 1 }
+                    .min { abs($0.ratio - ratio) < abs($1.ratio - ratio) }?.id
+            }
+            shelfCover = cover(3 / 2)
+            detailCover = cover(4 / 3)
+        }
+    }
+
+    let volumes: [ComicChapter: Volume]
+    let byID: [String: ComicPage]
+    let byDay: [Int: ComicPage]
+
+    init(pages: [ComicPage]) {
+        volumes = Dictionary(grouping: pages, by: \.chapter).mapValues(Volume.init)
+        byID = Dictionary(pages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        byDay = Dictionary(pages.compactMap { page in
+            page.day.map { ((page.month ?? 12) * 100 + $0, page) }
+        }, uniquingKeysWith: { first, _ in first })
     }
 }

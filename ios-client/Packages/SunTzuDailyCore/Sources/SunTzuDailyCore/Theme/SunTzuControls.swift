@@ -313,8 +313,10 @@ public struct SunTzuDial: View {
     @Binding private var value: Int
     private let range: ClosedRange<Int>
     private let label: String
+    private let twoDigits: Bool
 
-    public init(_ label: String, value: Binding<Int>, in range: ClosedRange<Int>) {
+    public init(_ label: String, value: Binding<Int>, in range: ClosedRange<Int>, twoDigits: Bool = false) {
+        self.twoDigits = twoDigits
         self.label = label
         _value = value
         self.range = range
@@ -342,7 +344,7 @@ public struct SunTzuDial: View {
                 .frame(width: m.pressDepth, height: m.gap)
                 .offset(y: m.padding + m.fine - size / 2)
                 .rotationEffect(.degrees(-135 + 270 * fraction))
-            Text(verbatim: String(value)).font(theme.type.font(.heading, face: .number))
+            Text(verbatim: twoDigits ? String(format: "%02d", value) : String(value)).font(theme.type.font(.heading, face: .number))
                 .foregroundStyle(theme.colors.accent)
         }
         .frame(width: size, height: size)

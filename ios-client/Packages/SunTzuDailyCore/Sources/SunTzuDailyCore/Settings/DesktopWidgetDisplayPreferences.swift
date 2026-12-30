@@ -6,14 +6,15 @@ public struct DesktopWidgetDisplayPreferences: Equatable, Sendable {
     public static let dailyArtworkKey = "settings.desktop-widget.daily-artwork"
     public static let showsDateKey = "settings.desktop-widget.shows-date"
     public static let showsLunarDateKey = "settings.desktop-widget.shows-lunar-date"
-    public static let showsQuoteKey = "settings.desktop-widget.shows-quote"
+    public static let defaultUsesDailyQuote = true
+    // Reuse the former visibility preference. Off now keeps the Beauty Stratagem quote.
+    public static let dailyQuoteKey = "settings.desktop-widget.shows-quote"
     public static let languageCodeKey = "settings.desktop-widget.language"
     public static let verifiedFullAccessKey = "settings.desktop-widget.verified-full-access"
     #if DEBUG
     public static let debugLanguageKey = "debug.desktop-widget.language"
     public static let mockFullAccessKey = "debug.desktop-widget.full-access"
     #endif
-    public static let defaultShowsLunarDate = false
 
     public static var sharedDefaults: UserDefaults? {
         UserDefaults(suiteName: "group.com.ideaboxapps.suntzudaily")
@@ -21,22 +22,20 @@ public struct DesktopWidgetDisplayPreferences: Equatable, Sendable {
 
     public let showsDate: Bool
     public let showsLunarDate: Bool
-    public let showsQuote: Bool
+    public let usesDailyQuote: Bool
     public let usesDailyArtwork: Bool
 
-    public init(showsDate: Bool = true, showsLunarDate: Bool = Self.defaultShowsLunarDate,
-                showsQuote: Bool = true, usesDailyArtwork: Bool = true) {
+    public init(showsDate: Bool = true, showsLunarDate: Bool = true,
+                usesDailyQuote: Bool = Self.defaultUsesDailyQuote, usesDailyArtwork: Bool = true) {
         self.showsDate = showsDate
         self.showsLunarDate = showsLunarDate
-        self.showsQuote = showsQuote
+        self.usesDailyQuote = usesDailyQuote
         self.usesDailyArtwork = usesDailyArtwork
     }
 
     public init(defaults: UserDefaults?) {
         self.init(
-            showsDate: defaults?.object(forKey: Self.showsDateKey) as? Bool ?? true,
-            showsLunarDate: defaults?.object(forKey: Self.showsLunarDateKey) as? Bool ?? Self.defaultShowsLunarDate,
-            showsQuote: defaults?.object(forKey: Self.showsQuoteKey) as? Bool ?? true,
+            usesDailyQuote: defaults?.object(forKey: Self.dailyQuoteKey) as? Bool ?? Self.defaultUsesDailyQuote,
             usesDailyArtwork: defaults?.object(forKey: Self.dailyArtworkKey) as? Bool ?? true
         )
     }
@@ -51,13 +50,16 @@ public struct DesktopWidgetDisplayPreferences: Equatable, Sendable {
         return true
     }
 
+    public func quoteContentID(for dailyID: String) -> String {
+        usesDailyQuote ? dailyID : "Q361" // 《三十六计·美人计》
+    }
+
     public func resolved(hasFullAccess: Bool, languageCode: String) -> Self {
-        guard hasFullAccess else { return Self(usesDailyArtwork: false) }
-        return Self(
-            showsDate: showsDate,
-            showsLunarDate: showsLunarDate && languageCode.lowercased().hasPrefix("zh"),
-            showsQuote: showsQuote,
-            usesDailyArtwork: usesDailyArtwork
+        // Both tiers ignore legacy date switches. The lock screen has its own renderer.
+        Self(
+            showsLunarDate: languageCode.lowercased().hasPrefix("zh"),
+            usesDailyQuote: hasFullAccess && usesDailyQuote,
+            usesDailyArtwork: hasFullAccess && usesDailyArtwork
         )
     }
 }

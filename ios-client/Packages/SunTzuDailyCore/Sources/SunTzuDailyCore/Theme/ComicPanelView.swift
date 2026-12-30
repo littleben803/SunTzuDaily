@@ -5,25 +5,39 @@ import UIKit
 @available(iOS 17, *)
 @MainActor
 public enum StrategyComics {
-    static let pages: [ComicPage] = {
-        guard let data = NSDataAsset(name: "StrategyIndex")?.data else { return [] }
+    @MainActor @Observable
+    fileprivate final class Store {
+        var index: ComicIndex?
+    }
+
+    private static let store = Store()
+    private static let preparation = Task.detached(priority: .utility) {
+        guard let raw = NSDataAsset(name: "StrategyIndex")?.data else { return ComicIndex(pages: []) }
         do {
-            return try JSONDecoder().decode([ComicPage].self, from: data)
+            let data = raw.first == UInt8(ascii: "[") ? raw : try raw.sunTzuDecompressedZlib()
+            return ComicIndex(pages: try JSONDecoder().decode([ComicPage].self, from: data))
         } catch {
             debugPrint("Invalid comic index: \(error)")
-            return []
+            return ComicIndex(pages: [])
         }
-    }()
+    }
 
-    public static var available: Bool { !pages.isEmpty }
+    public static func prepare() async {
+        guard store.index == nil else { return }
+        let index = await preparation.value
+        if store.index == nil { store.index = index }
+    }
+
+    static var index: ComicIndex? { store.index }
+    public static var available: Bool { index?.byID.isEmpty == false }
 
     public static func page(for date: CalendarDate) -> ComicPage? {
-        ComicPage.linked(to: date, in: pages)
+        index?.byDay[date.month * 100 + date.day]
     }
 
     // Daily quotations point to their source passage, including library-only pages.
     public static func page(id: String) -> ComicPage? {
-        pages.first { $0.id == id }
+        index?.byID[id]
     }
 
     // Maintain the synchronous API for existing callers. The shelf and reader use ArtworkImageView.

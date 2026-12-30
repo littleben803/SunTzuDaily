@@ -5,38 +5,74 @@ import XCTest
 final class DesktopWidgetDisplayPreferencesTests: XCTestCase {
     private typealias Preferences = DesktopWidgetDisplayPreferences
 
-    func testExistingQuoteSettingSurvivesTheRename() throws {
+    func testDateAndQuotePolicyIgnoresLegacyDateSwitches() throws {
         let defaults = try isolatedDefaults()
-        XCTAssertTrue(Preferences(defaults: defaults).showsQuote)
-        defaults.set(false, forKey: "settings.desktop-widget.shows-quote")
+        defaults.set(false, forKey: Preferences.showsDateKey)
+        defaults.set(false, forKey: Preferences.showsLunarDateKey)
+        for language in ["zh-Hans", "zh-Hant", "en"] {
+            for paid in [true, false] {
+                let display = Preferences(defaults: defaults).resolved(hasFullAccess: paid, languageCode: language)
+                XCTAssertTrue(display.showsDate)
+                XCTAssertEqual(display.showsLunarDate, language != "en")
+                XCTAssertEqual(display.usesDailyQuote, paid)
+                XCTAssertEqual(display.usesDailyArtwork, paid)
+            }
+        }
+        defaults.set(true, forKey: Preferences.dailyQuoteKey)
         let stored = Preferences(defaults: defaults)
-        XCTAssertFalse(stored.resolved(hasFullAccess: true, languageCode: "en").showsQuote)
-        XCTAssertTrue(stored.resolved(hasFullAccess: false, languageCode: "zh-Hans").showsQuote)
-        XCTAssertFalse(Preferences(defaults: defaults).showsQuote)
+        XCTAssertTrue(stored.resolved(hasFullAccess: true, languageCode: "en").usesDailyQuote)
+        XCTAssertFalse(stored.resolved(hasFullAccess: false, languageCode: "zh-Hans").usesDailyQuote)
     }
 
-    func testFreeWidgetKeepsDateAndQuoteButNeverUsesDailyArtwork() {
-        let requested = Preferences(showsDate: false, showsLunarDate: true, showsQuote: false,
-                                    usesDailyArtwork: true)
-        for language in ["zh-Hans", "en"] {
-            let free = requested.resolved(hasFullAccess: false, languageCode: language)
-            XCTAssertEqual(free, Preferences(usesDailyArtwork: false))
+    func testFreeWidgetAlwaysUsesFixedArtworkAndBeautyStratagemWhilePaidOptionsAreIndependent() {
+        for artwork in [true, false] {
+            for quote in [true, false] {
+                let preferences = Preferences(usesDailyQuote: quote, usesDailyArtwork: artwork)
+                let free = preferences.resolved(hasFullAccess: false, languageCode: "zh-Hans")
+                let paid = preferences.resolved(hasFullAccess: true, languageCode: "zh-Hans")
+                XCTAssertFalse(free.usesDailyArtwork)
+                XCTAssertFalse(free.usesDailyQuote)
+                XCTAssertEqual(paid.usesDailyArtwork, artwork)
+                XCTAssertEqual(paid.usesDailyQuote, quote)
+                for day in ["Q135", "Q136"] {
+                    XCTAssertEqual(free.quoteContentID(for: day), "Q361")
+                    XCTAssertEqual(paid.quoteContentID(for: day), quote ? day : "Q361")
+                }
+            }
         }
     }
 
-    func testExistingPurchaseDefaultsToDailyArtworkWithoutChangingOtherPreferences() throws {
+    func testPaidQuoteDefaultsOnAndRespectsExplicitOptOut() throws {
         let defaults = try isolatedDefaults()
-        defaults.set(true, forKey: Preferences.verifiedFullAccessKey)
-        defaults.set(false, forKey: Preferences.showsDateKey)
-        defaults.set(true, forKey: Preferences.showsLunarDateKey)
-        let stored = Preferences(defaults: defaults)
-        let chinese = stored.resolved(hasFullAccess: true, languageCode: "zh-Hans")
-        XCTAssertTrue(chinese.usesDailyArtwork)
-        XCTAssertFalse(chinese.showsDate)
-        XCTAssertTrue(chinese.showsLunarDate)
-        let english = stored.resolved(hasFullAccess: true, languageCode: "en")
-        XCTAssertTrue(english.usesDailyArtwork)
-        XCTAssertFalse(english.showsLunarDate)
+        func usesDailyQuote() -> Bool {
+            Preferences(defaults: defaults).resolved(
+                hasFullAccess: defaults.bool(forKey: Preferences.verifiedFullAccessKey),
+                languageCode: "zh-Hans"
+            ).usesDailyQuote
+        }
+        XCTAssertFalse(usesDailyQuote())
+        XCTAssertTrue(Preferences.syncVerifiedAccess(true, in: defaults))
+        XCTAssertTrue(usesDailyQuote())
+        defaults.set(false, forKey: "settings.desktop-widget.shows-quote")
+        XCTAssertFalse(Preferences.syncVerifiedAccess(true, in: defaults))
+        XCTAssertFalse(usesDailyQuote())
+        XCTAssertTrue(Preferences.syncVerifiedAccess(false, in: defaults))
+        XCTAssertTrue(Preferences.syncVerifiedAccess(true, in: defaults))
+        XCTAssertFalse(usesDailyQuote())
+    }
+
+    func testLegacyPinnedPageIsIgnoredWithoutChangingDisplayOptions() throws {
+        let defaults = try isolatedDefaults()
+        defaults.set(true, forKey: Preferences.dailyQuoteKey)
+        for daily in [true, false] {
+            defaults.set(daily, forKey: Preferences.dailyArtworkKey)
+            defaults.set("Q362", forKey: "settings.desktop-widget.pinned-content-id")
+            let stored = Preferences(defaults: defaults)
+            XCTAssertEqual(stored.resolved(hasFullAccess: true, languageCode: "zh-Hans"),
+                           Preferences(usesDailyQuote: true, usesDailyArtwork: daily))
+            XCTAssertEqual(stored.resolved(hasFullAccess: false, languageCode: "zh-Hans"),
+                           Preferences(usesDailyQuote: false, usesDailyArtwork: false))
+        }
     }
 
     func testNewGrantEnablesArtworkAndRepeatedChecksRespectManualOptOut() throws {

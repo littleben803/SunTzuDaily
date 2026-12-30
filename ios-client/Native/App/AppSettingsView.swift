@@ -16,6 +16,16 @@ final class AppSettingsLibrary: ObservableObject {
     @Published private(set) var isStoreOperationInProgress = false
     @Published private(set) var isRestoringFullAccess = false
     @Published private(set) var verifiedFullAccess: Bool?
+    @Published var languagePreference: ContentLanguagePreference = ReadingProgressStore.languagePreference() {
+        didSet {
+            guard oldValue != languagePreference else { return }
+            ReadingProgressStore.setLanguagePreference(languagePreference)
+            CalendarEvent.languageChanged.log(["language": languagePreference.rawValue])
+            refreshWidgetSettings()
+            let code = languageCode
+            Task { await DailyReminderManager.shared.syncSchedule(languageCode: code) }
+        }
+    }
     private var isLoadingFullAccessProduct = false
     private var transactionListener: Task<Void, Never>?
     private var entitlementRefresh: Task<Bool, Never>?
@@ -25,10 +35,6 @@ final class AppSettingsLibrary: ObservableObject {
     private var restoreWaiter: CheckedContinuation<FullAccessResult, Never>?
 
     #if DEBUG
-    // The widget shares these overrides until the app starts a new Debug session.
-    @Published var debugLanguage: ContentLanguagePreference? {
-        didSet { refreshWidgetSettings() }
-    }
     @Published var mockIAP = false {
         didSet {
             refreshWidgetSettings()
@@ -36,6 +42,9 @@ final class AppSettingsLibrary: ObservableObject {
     }
     @Published var alwaysShowsOnboarding = UserDefaults.standard.bool(forKey: "debug.onboarding.always") {
         didSet { UserDefaults.standard.set(alwaysShowsOnboarding, forKey: "debug.onboarding.always") }
+    }
+    @Published var replayReminderOffer = UserDefaults.standard.bool(forKey: "debug.reminder.replayOffer") {
+        didSet { UserDefaults.standard.set(replayReminderOffer, forKey: "debug.reminder.replayOffer") }
     }
     #endif
 
@@ -116,7 +125,10 @@ final class AppSettingsLibrary: ObservableObject {
             switch try await fullAccessProduct.purchase() {
             case .success(let result):
                 let unlocked = await processFullAccessTransaction(result)
-                if unlocked { CalendarReviewPolicy.markDelightMoment() }
+                if unlocked {
+                    CalendarReviewPolicy.markPostPurchaseExperiencePending()
+                    NotificationCenter.default.post(name: .sunTzuFullAccessUnlocked, object: nil)
+                }
                 return unlocked ? finish(.unlocked, .purchaseSucceeded) : finish(.verificationFailed, .verificationFailed)
             case .pending:
                 return finish(.pending, .purchasePending)
@@ -193,6 +205,9 @@ final class AppSettingsLibrary: ObservableObject {
         do {
             try await AppStore.sync()
             let unlocked = await refreshFullAccess()
+            if unlocked {
+                NotificationCenter.default.post(name: .sunTzuFullAccessUnlocked, object: nil)
+            }
             return unlocked ? .unlocked : .nothingToRestore
         } catch StoreKitError.userCancelled {
             return .cancelled
@@ -217,11 +232,10 @@ final class AppSettingsLibrary: ObservableObject {
         transaction.productID == fullAccessProductID && transaction.productType == .nonConsumable
     }
 
+    // Avoid querying system preferences once per label during layout.
+    private var systemLanguage = ContentLanguagePreference.system.resolvedLanguage()
     var languageCode: String {
-        #if DEBUG
-        if let debugLanguage { return debugLanguage.resolvedLanguage() }
-        #endif
-        return ContentLanguagePreference.system.resolvedLanguage()
+        languagePreference == .system ? systemLanguage : languagePreference.rawValue
     }
 
     var hasFullAccess: Bool {
@@ -241,27 +255,29 @@ final class AppSettingsLibrary: ObservableObject {
 
     // Refresh system language after returning from Settings; ignore legacy saved preferences.
     func reload() {
+        let current = ContentLanguagePreference.system.resolvedLanguage()
+        if current != systemLanguage {
+            if languagePreference == .system { objectWillChange.send() }
+            systemLanguage = current
+        }
         refreshWidgetSettings()
-        objectWillChange.send()
     }
 
     private func refreshWidgetSettings() {
         guard let defaults = DesktopWidgetDisplayPreferences.sharedDefaults else { return }
-        let language = ContentLanguagePreference.system.resolvedLanguage()
+        let language = languageCode
         var needsRefresh = false
         if defaults.string(forKey: DesktopWidgetDisplayPreferences.languageCodeKey) != language {
             defaults.set(language, forKey: DesktopWidgetDisplayPreferences.languageCodeKey)
+            WidgetCenter.shared.reloadTimelines(ofKind: DesktopWidgetDisplayPreferences.lockScreenWidgetKind)
             needsRefresh = true
         }
         if let verifiedFullAccess, DesktopWidgetDisplayPreferences.syncVerifiedAccess(verifiedFullAccess, in: defaults) {
             needsRefresh = true
         }
         #if DEBUG
-        let languageOverride = debugLanguage?.resolvedLanguage()
-        if defaults.string(forKey: DesktopWidgetDisplayPreferences.debugLanguageKey) != languageOverride {
-            defaults.set(languageOverride, forKey: DesktopWidgetDisplayPreferences.debugLanguageKey)
-            WidgetCenter.shared.reloadTimelines(ofKind: DesktopWidgetDisplayPreferences.lockScreenWidgetKind)
-            needsRefresh = true
+        if defaults.string(forKey: DesktopWidgetDisplayPreferences.debugLanguageKey) != nil {
+            defaults.removeObject(forKey: DesktopWidgetDisplayPreferences.debugLanguageKey)
         }
         if defaults.bool(forKey: DesktopWidgetDisplayPreferences.mockFullAccessKey) != mockIAP {
             if mockIAP && !defaults.bool(forKey: DesktopWidgetDisplayPreferences.verifiedFullAccessKey) {
@@ -282,6 +298,7 @@ private struct UnlockEmphasis: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
     @State private var start = Date()
     let enabled: Bool
+    var glowRadius: CGFloat = 9
 
     func body(content: Content) -> some View {
         if enabled && !theme.reduceMotion && scenePhase == .active {
@@ -296,7 +313,7 @@ private struct UnlockEmphasis: ViewModifier {
                             sheen(progress: (cycle - 0.45) / 1.5)
                         }
                     }
-                    .shadow(color: theme.colors.premium.opacity(0.23 * pulse), radius: 9, y: 2)
+                    .shadow(color: theme.colors.premium.opacity(0.23 * pulse), radius: glowRadius, y: 2)
                     .scaleEffect(1 + 0.016 * pulse)
             }
             .onAppear { start = Date() }
@@ -335,25 +352,33 @@ struct AppSettingsView: View {
     #if DEBUG
     @State private var showsThemePreview = false
     @State private var showsOnboardingPreview = false
+    @AppStorage(ReadingProgressStore.freeWallpaperGiftUsedKey) private var freeWallpaperGiftUsed = false
     #endif
 
     @EnvironmentObject private var settings: AppSettingsLibrary
+    @ObservedObject private var reminderManager = DailyReminderManager.shared
     @State private var showsPaywall = false
     @State private var pendingWidgetChange: (() -> Void)?
+    @State private var widgetPaywallSource: SunTzuEntry?
+    @State private var pendingIcon: AppearanceIcon?
+    @State private var currentIconName = UIApplication.shared.alternateIconName
+    @State private var changingIcon = false
+    @State private var iconChangeFailed = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var reviewTrigger = 0
+    @State private var reminderEnabled = ReadingProgressStore.isReminderEnabled()
+    @State private var reminderTime = ReadingProgressStore.reminderTime()
+    @State private var editingReminder = false
+    @State private var showsNotificationDeniedAlert = false
     @AppStorage(DesktopWidgetDisplayPreferences.dailyArtworkKey, store: DesktopWidgetDisplayPreferences.sharedDefaults)
     private var usesDailyArtwork = true
-    @AppStorage(DesktopWidgetDisplayPreferences.showsDateKey, store: DesktopWidgetDisplayPreferences.sharedDefaults)
-    private var showsWidgetDate = true
-    @AppStorage(DesktopWidgetDisplayPreferences.showsLunarDateKey, store: DesktopWidgetDisplayPreferences.sharedDefaults)
-    private var showsWidgetLunarDate = DesktopWidgetDisplayPreferences.defaultShowsLunarDate
-    @AppStorage(DesktopWidgetDisplayPreferences.showsQuoteKey, store: DesktopWidgetDisplayPreferences.sharedDefaults)
-    private var showsWidgetQuote = true
+    @AppStorage(DesktopWidgetDisplayPreferences.dailyQuoteKey, store: DesktopWidgetDisplayPreferences.sharedDefaults)
+    private var usesDailyQuote = DesktopWidgetDisplayPreferences.defaultUsesDailyQuote
 
     var body: some View {
         VStack(spacing: 0) {
             ScreenTitle(title: settings.text("设置", "Settings"))
-            settingsList
+            SettingsList { settingsSections }
         }
         .background(theme.colors.paper)
         .toolbar(.hidden, for: .navigationBar)
@@ -374,18 +399,34 @@ struct AppSettingsView: View {
                 .interactiveDismissDisabled()
         }
         #endif
-        .fullScreenCover(isPresented: $showsPaywall, onDismiss: finishWidgetChange) {
-            NavigationStack { paywall }
+        .fullScreenCover(isPresented: $showsPaywall, onDismiss: finishSettingsChange) { [settingsPaywallSource] in
+            NavigationStack { LifetimePaywallView(entry: settingsPaywallSource) }
         }
         .task(id: reviewTrigger) {
             guard reviewTrigger > 0,
-                  !showsPaywall,
-                  UIDevice.current.userInterfaceIdiom == .phone else { return }
+                  !showsPaywall else { return }
             try? await Task.sleep(for: .seconds(1.4))
             guard !Task.isCancelled, !showsPaywall else { return }
             if CalendarReviewPolicy.claimDelightRequest() {
                 requestReview()
             }
+        }
+        .onAppear {
+            currentIconName = UIApplication.shared.alternateIconName
+            reminderEnabled = ReadingProgressStore.isReminderEnabled()
+            resetReminderEditor()
+            Task { await reminderManager.refreshAuthorizationStatus() }
+        }
+        .alert(settings.text("未开启通知权限", "Notifications Disabled"), isPresented: $showsNotificationDeniedAlert) {
+            Button(settings.text("前往系统设置", "Open Settings")) {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    openURL(url)
+                }
+            }
+            Button(settings.text("稍后再说", "Not Now"), role: .cancel) {}
+        } message: {
+            Text(settings.text("请在系统设置中允许「孙子兵法日历」发送通知，以接收每日一策提醒。",
+                               "Enable notifications in iOS Settings to receive your daily strategy reminder."))
         }
         .task(id: settings.languageCode) {
             await Task.yield()
@@ -395,159 +436,409 @@ struct AppSettingsView: View {
         .tint(theme.colors.accent)
     }
 
-    @ViewBuilder
-    private var paywall: some View {
-        LifetimePaywallView(entry: pendingWidgetChange == nil ? .settings : .widget)
+    private var settingsPaywallSource: SunTzuEntry {
+        if pendingIcon != nil { return .appIcon }
+        return widgetPaywallSource ?? .settings
     }
 
-    private var settingsList: some View {
-        let margin = theme.controls.shadowMargin
-        return List {
-            Section {
-                Button { showsPaywall = true } label: {
-                    Label(settings.hasFullAccess ? settings.text("已永久解锁", "Full Access Unlocked") : settings.text("永久解锁", "Unlock Full Access"),
-                          systemImage: settings.hasFullAccess ? theme.icons.unlocked : theme.icons.crown)
-                        .font(theme.type.subtitle)
-                        .frame(maxWidth: .infinity, minHeight: theme.metrics.tabHeight)
+    // Keep the theme switch's horizontal drag gesture off the scrollable row label.
+    private struct SettingsSwitchStyle: ToggleStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            HStack(spacing: 0) {
+                Button { configuration.isOn.toggle() } label: {
+                    configuration.label
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(SunTzuKeyStyle(settings.hasFullAccess ? .standard : .primary))
-                .modifier(UnlockEmphasis(enabled: !settings.hasFullAccess && !showsPaywall))
-                .accessibilityIdentifier("settings.unlock")
-                .listRowInsets(EdgeInsets(top: margin, leading: margin, bottom: margin, trailing: margin))
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
+                .buttonStyle(SunTzuKeyStyle(.content))
+
+                Toggle(isOn: configuration.$isOn) { EmptyView() }
+                    .toggleStyle(SunTzuSwitchStyle())
+                    .fixedSize()
             }
-
-            widgetSettingsSection.sunTzuListRows()
-
-            Section {
-                Button {
-                    guard let url = URL(string: "https://apps.apple.com/app/id6847990068?action=write-review") else { return }
-                    openURL(url) { accepted in
-                        if accepted { CalendarEvent.reviewStoreOpenAccepted.log() }
-                    }
-                } label: {
-                    SunTzuListRow(settings.text("去 App Store 评分", "Rate on the App Store"), icon: "star")
-                }
-                .accessibilityIdentifier("settings.rate")
-
-                NavigationLink(value: Destination.favorites) {
-                    SunTzuListRow(settings.favoritesTitle, icon: theme.icons.favorite)
-                }
-                .accessibilityIdentifier("settings.favorites")
-
-                ForEach(LegalDocument.allCases) { document in
-                    NavigationLink {
-                        LegalDocumentPage(document: document)
-                    } label: {
-                        SunTzuListRow(document.title(settings), icon: document.icon(theme.icons))
-                    }
-                }
-                NavigationLink {
-                    LegalDocumentPage(document: nil)
-                } label: {
-                    SunTzuListRow(settings.text("苹果标准许可协议（EULA）", "Apple Standard EULA"), icon: theme.icons.legal)
-                }
-                SunTzuListRow(settings.text("版本号", "Version"), icon: theme.icons.version, value: version)
-                    .accessibilityElement(children: .combine)
-            } header: {
-                SunTzuListHeader(settings.text("信息", "Info"))
-            }.sunTzuListRows()
-
-            #if DEBUG
-            Section {
-                Button { showsThemePreview = true } label: {
-                    SunTzuListRow(settings.text("SwiftUI 状态预览", "SwiftUI State Preview"), icon: theme.icons.gallery)
-                }
-                .accessibilityIdentifier("debug.themePreview")
-                Toggle(isOn: $settings.alwaysShowsOnboarding) {
-                    SunTzuListRow(settings.text("始终显示首次引导", "Always Show Onboarding"), icon: theme.icons.intro)
-                }
-                .accessibilityIdentifier("debug.alwaysShowOnboarding")
-                NavigationLink {
-                    WidgetPreviewGallery()
-                } label: {
-                    SunTzuListRow(settings.text("Widget 全类型预览", "All Widget Previews"), icon: theme.icons.widgetGallery)
-                }
-                .accessibilityIdentifier("debug.widgetPreviews")
-                languagePicker
-                Button { showsOnboardingPreview = true } label: {
-                    SunTzuListRow(settings.text("预览引导页", "Preview Onboarding"), icon: theme.icons.intro)
-                }
-                .accessibilityIdentifier("debug.onboardingPreview")
-                Toggle(isOn: $settings.mockIAP) {
-                    SunTzuListRow(settings.text("模拟 IAP 已支付", "Mock IAP Purchase"), icon: theme.icons.purchase)
-                }
-                .accessibilityIdentifier("debug.mockPurchase")
-                Button { requestReview() } label: {
-                    SunTzuListRow(settings.text("测试系统评分弹窗", "Trigger System Review Prompt"), icon: "star.bubble")
-                }
-            } header: {
-                SunTzuListHeader(settings.text("调试", "Debug"))
-            }.sunTzuListRows()
-            #endif
+            .accessibilityRepresentation {
+                Toggle(isOn: configuration.$isOn) { configuration.label }
+                    .toggleStyle(.switch)
+            }
         }
-        .sunTzuList()
-        .contentMargins(.top, 0, for: .scrollContent)
+    }
+
+    @ViewBuilder private var settingsSections: some View {
+        let m = theme.metrics
+        if !settings.hasFullAccess {
+            Button { showsPaywall = true } label: {
+                Label(settings.text("永久解锁", "Unlock Full Access"),
+                      systemImage: theme.icons.crown)
+                    .font(theme.type.navigation)
+                    .frame(maxWidth: .infinity, minHeight: m.hit + m.small)
+            }
+            .buttonStyle(SunTzuKeyStyle(.primary))
+            .modifier(UnlockEmphasis(enabled: !showsPaywall, glowRadius: 3))
+            .accessibilityIdentifier("settings.unlock")
+        }
+
+        reminderSection
+        widgetSettingsSection
+        appearanceIconSection
+        SettingsCard(title: settings.text("添加小组件指南", "How to Add Widgets")) {
+            widgetGuideLink(.homeScreen(locale: Locale(identifier: settings.languageCode), icons: theme.icons))
+            settingsDivider
+            widgetGuideLink(.lockScreen(locale: Locale(identifier: settings.languageCode), icons: theme.icons))
+        }
+        languageSection
+        informationSection
+        #if DEBUG
+        debugSection
+        #endif
+    }
+
+    // 延迟到各自的 body 再构建内容，避免真机 Debug 下父视图的临时值占满主线程栈。
+    private struct SettingsList<Content: View>: View {
+        @Environment(\.sunTzuTheme) private var theme
+        @ViewBuilder let content: () -> Content
+
+        var body: some View {
+            let m = theme.metrics
+            return ScrollView {
+                LazyVStack(spacing: m.margin, content: content)
+                    .frame(maxWidth: m.contentWidth)
+                    .padding(.horizontal, m.margin)
+                    .padding(.top, m.gap)
+                    .padding(.bottom, m.padding)
+                    .frame(maxWidth: .infinity)
+            }
+            .font(theme.type.text)
+            .toggleStyle(SettingsSwitchStyle())
+        }
+    }
+
+    private struct SettingsCard<Content: View>: View {
+        @Environment(\.sunTzuTheme) private var theme
+        let title: String
+        @ViewBuilder let content: () -> Content
+
+        var body: some View {
+            let m = theme.metrics
+            return VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: m.small) {
+                    Capsule()
+                        .frame(width: m.fine, height: m.inset)
+                        .accessibilityHidden(true)
+                    Text(title)
+                        .font(theme.type.action)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .foregroundStyle(theme.colors.accent)
+                .padding(.bottom, m.small)
+
+                content()
+            }
+            .buttonStyle(SunTzuKeyStyle(.content))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, m.gutter)
+            .padding(.top, m.inset)
+            .padding(.bottom, m.gap)
+            .sunTzuSurface(.raised, radius: m.compactCardRadius)
+        }
+    }
+
+    private var settingsDivider: some View {
+        Rectangle()
+            .fill(theme.colors.separator)
+            .frame(height: theme.metrics.hairline)
+            .accessibilityHidden(true)
+    }
+
+    private func settingsLinkLabel(_ title: String, icon: String) -> some View {
+        HStack {
+            settingsItem(title, icon: icon)
+            Spacer()
+            Image(systemName: theme.icons.more)
+                .font(theme.type.symbol(size: 12, weight: .semibold))
+                .foregroundStyle(theme.colors.secondary)
+                .accessibilityHidden(true)
+        }
+        .contentShape(Rectangle())
+    }
+
+    private var informationSection: some View {
+        SettingsCard(title: settings.text("信息", "Info")) {
+            Button {
+                guard let url = URL(string: "https://apps.apple.com/app/id6847990068?action=write-review") else { return }
+                openURL(url) { accepted in
+                    if accepted { CalendarEvent.reviewStoreOpenAccepted.log() }
+                }
+            } label: {
+                settingsItem(
+                    settings.text("去 App Store 评分", "Rate on the App Store"),
+                    icon: "star.fill",
+                    subtitle: settings.text("如果每日一策曾给过你启发，欢迎写句评价支持独立创作",
+                                            "If Sun Tzu Daily has helped you, a short review means a lot."),
+                    highlighted: true
+                )
+                .padding(.vertical, theme.metrics.small)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("settings.rate")
+            settingsDivider
+            NavigationLink(value: Destination.favorites) {
+                settingsLinkLabel(settings.favoritesTitle, icon: theme.icons.favorite)
+            }
+            .accessibilityIdentifier("settings.favorites")
+            ForEach(LegalDocument.allCases) { document in
+                settingsDivider
+                NavigationLink {
+                    LegalDocumentPage(document: document)
+                } label: {
+                    settingsLinkLabel(document.title(settings), icon: document.icon(theme.icons))
+                }
+            }
+            settingsDivider
+            NavigationLink {
+                LegalDocumentPage(document: nil)
+            } label: {
+                settingsLinkLabel(settings.text("苹果标准许可协议（EULA）", "Apple Standard EULA"), icon: theme.icons.legal)
+            }
+            settingsDivider
+            settingsItem(settings.text("版本号", "Version"), icon: theme.icons.version, value: version)
+                .accessibilityElement(children: .combine)
+        }
     }
 
     #if DEBUG
-    private var currentLanguageName: String {
-        switch settings.languageCode {
-        case "zh-Hans": "简体中文"
-        case "zh-Hant": "繁體中文"
-        default: "English"
-        }
-    }
-
-    private var languagePicker: some View {
-        let title = settings.text("语言", "Language")
-        let resolvedPreference: ContentLanguagePreference = switch settings.languageCode {
-        case "zh-Hans": .chinese
-        case "zh-Hant": .traditionalChinese
-        default: .english
-        }
-        let language = Binding<ContentLanguagePreference>(
-            get: { settings.debugLanguage ?? resolvedPreference },
-            set: { settings.debugLanguage = $0 }
-        )
-        return HStack {
-            SunTzuListRow(title, icon: theme.icons.language)
-            Spacer()
-            Menu {
-                Picker(title, selection: language) {
-                    Label("简体中文", systemImage: theme.icons.chinese)
-                        .font(theme.type.font(.text, face: .chinese)).tag(ContentLanguagePreference.chinese)
-                    Label("繁體中文", systemImage: theme.icons.chinese)
-                        .font(theme.type.font(.text, face: .chinese)).tag(ContentLanguagePreference.traditionalChinese)
-                    Label("English", systemImage: theme.icons.english)
-                        .font(theme.type.font(.text, face: .english)).tag(ContentLanguagePreference.english)
-                }
+    private var debugSection: some View {
+        SettingsCard(title: settings.text("调试", "Debug")) {
+            Button { showsThemePreview = true } label: {
+                settingsItem(settings.text("SwiftUI 状态预览", "SwiftUI State Preview"), icon: theme.icons.gallery)
+            }
+            .accessibilityIdentifier("debug.themePreview")
+            settingsDivider
+            Toggle(isOn: $settings.alwaysShowsOnboarding) {
+                settingsItem(settings.text("始终显示首次引导", "Always Show Onboarding"), icon: theme.icons.intro)
+            }
+            .accessibilityIdentifier("debug.alwaysShowOnboarding")
+            settingsDivider
+            Toggle(isOn: $settings.replayReminderOffer) {
+                settingsItem(settings.text("下次读完显示每日提醒引导", "Show Reminder Prompt After Next Read"), icon: "bell.badge")
+            }
+            .accessibilityIdentifier("debug.replayReminderOffer")
+            settingsDivider
+            Toggle(isOn: Binding(
+                get: { !freeWallpaperGiftUsed },
+                set: { freeWallpaperGiftUsed = !$0 }
+            )) {
+                settingsItem(settings.text("可免费导出一张壁纸", "One Free Wallpaper Export"), icon: theme.icons.wallpaper)
+            }
+            .accessibilityIdentifier("debug.freeWallpaperGift")
+            settingsDivider
+            NavigationLink {
+                WidgetPreviewGallery()
             } label: {
-                Label(currentLanguageName, systemImage: theme.icons.close)
-                    .font(theme.type.action)
-                    .foregroundStyle(theme.controls.standard.foreground ?? theme.colors.ink)
-                    .padding(.horizontal, theme.metrics.gap)
-                    .frame(minWidth: theme.metrics.hit, minHeight: theme.metrics.hit)
-                    .contentShape(Rectangle())
+                settingsLinkLabel(settings.text("Widget 全类型预览", "All Widget Previews"), icon: theme.icons.widgetGallery)
             }
-            .buttonStyle(.plain)
-            // Keep the raised surface outside the menu's clipped dismissal animation.
-            .background {
-                let k = theme.controls
-                let shade = theme.highContrast ? k.contrastShade : k.shade.opacity(k.shadowOpacity)
-                RoundedRectangle(cornerRadius: theme.metrics.keyRadius, style: .continuous)
-                    .fill(k.standard.background ?? theme.colors.paper)
-                    .shadow(color: theme.flat ? .clear : theme.colors.highlight.opacity(k.lightOpacity),
-                            radius: k.blur, x: -k.lift, y: -k.lift)
-                    .shadow(color: theme.flat ? .clear : shade, radius: k.blur, x: k.lift, y: k.lift)
+            .accessibilityIdentifier("debug.widgetPreviews")
+            settingsDivider
+            Button { showsOnboardingPreview = true } label: {
+                settingsItem(settings.text("预览引导页", "Preview Onboarding"), icon: theme.icons.intro)
             }
-            .accessibilityLabel(title)
-            .accessibilityValue(currentLanguageName)
-            .accessibilityIdentifier("debug.language")
+            .accessibilityIdentifier("debug.onboardingPreview")
+            settingsDivider
+            Toggle(isOn: $settings.mockIAP) {
+                settingsItem(settings.text("模拟 IAP 已支付", "Mock IAP Purchase"), icon: theme.icons.purchase)
+            }
+            .accessibilityIdentifier("debug.mockPurchase")
+            settingsDivider
+            Button { requestReview() } label: {
+                settingsItem(settings.text("测试系统评分弹窗", "Trigger System Review Prompt"), icon: "star.bubble")
+            }
         }
     }
     #endif
+
+    private var reminderSection: some View {
+        SettingsCard(title: settings.text("每日提醒", "Daily Reminder")) {
+            Toggle(isOn: Binding(
+                get: { reminderEnabled },
+                set: { enabled in
+                    if enabled {
+                        let (hour, minute) = ReadingProgressStore.reminderTime()
+                        Task {
+                            let ok = await reminderManager.enableReminder(hour: hour, minute: minute, languageCode: settings.languageCode)
+                            reminderEnabled = ok
+                            if !ok { showsNotificationDeniedAlert = true }
+                        }
+                    } else {
+                        resetReminderEditor()
+                        reminderEnabled = false
+                        reminderManager.disableReminder()
+                    }
+                }
+            )) {
+                settingsItem(settings.text("每日一策提醒", "Daily Strategy Reminder"), icon: "bell.badge")
+            }
+            .accessibilityIdentifier("settings.dailyReminder")
+
+            if reminderEnabled {
+                settingsDivider
+                reminderTimeRow
+            }
+
+            SunTzuNote(settings.text("纯本地离线推送当日兵法金句，轻点通知直达今日卡片。",
+                                     "Offline daily notification with today’s quote. Tap to open today’s card."))
+                .padding(.top, theme.metrics.fine)
+        }
+    }
+
+    private func resetReminderEditor() {
+        reminderTime = ReadingProgressStore.reminderTime()
+        editingReminder = false
+    }
+
+    private func saveReminderTime() {
+        let saved = ReadingProgressStore.reminderTime()
+        editingReminder = false
+        guard saved != reminderTime else { return }
+        ReadingProgressStore.setReminderTime(hour: reminderTime.hour, minute: reminderTime.minute)
+        let code = settings.languageCode
+        Task { await reminderManager.syncSchedule(languageCode: code) }
+    }
+
+    private var reminderTimeRow: some View {
+        let time = String(format: "%02d:%02d", reminderTime.hour, reminderTime.minute)
+        return VStack(spacing: theme.metrics.gap) {
+            Button {
+                if editingReminder { resetReminderEditor() }
+                else { editingReminder = true }
+            } label: {
+                HStack {
+                    settingsItem(settings.text("提醒时间", "Reminder Time"), icon: "clock")
+                    Spacer(minLength: theme.metrics.fine)
+                    Text(verbatim: time)
+                        .font(theme.type.font(.navigation, face: .number))
+                        .foregroundStyle(theme.colors.accent)
+                        .fixedSize()
+                    Image(systemName: editingReminder ? "chevron.up" : theme.icons.close)
+                        .font(theme.type.symbol(size: 12, weight: .semibold))
+                        .foregroundStyle(theme.colors.secondary)
+                }
+                .frame(minHeight: theme.metrics.hit)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(SunTzuKeyStyle(.content))
+            .accessibilityValue(time)
+            .accessibilityIdentifier("settings.dailyReminderTime")
+
+            if editingReminder {
+                HStack(alignment: .top, spacing: theme.metrics.gap) {
+                    timeDial(settings.text("小时", "Hours"), id: "hour", value: $reminderTime.hour, maximum: 23)
+                    timeDial(settings.text("分钟", "Minutes"), id: "minute", value: $reminderTime.minute, maximum: 59)
+                }
+                .padding(theme.metrics.gap)
+                .sunTzuSurface(.inset, radius: theme.metrics.compactCardRadius)
+                HStack(spacing: theme.metrics.gap) {
+                    Button(action: resetReminderEditor) {
+                        Text(settings.text("取消", "Cancel")).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(SunTzuKeyStyle())
+                    .accessibilityIdentifier("reminder.cancel")
+                    Button(action: saveReminderTime) {
+                        Text(settings.text("确定", "Confirm")).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(SunTzuKeyStyle(.primary))
+                    .accessibilityIdentifier("reminder.confirm")
+                }
+                .padding(.bottom, theme.metrics.small)
+            }
+        }
+    }
+
+    private func timeDial(_ title: String, id: String, value: Binding<Int>, maximum: Int) -> some View {
+        VStack(spacing: theme.metrics.tight) {
+            GeometryReader { proxy in
+                SunTzuDial(title, value: value, in: 0...maximum, twoDigits: true)
+                    .transformEnvironment(\.sunTzuTheme) { $0.metrics.dialSize = proxy.size.width }
+                    .accessibilityIdentifier("reminder." + id)
+            }
+            .aspectRatio(1, contentMode: .fit)
+            HStack(spacing: 0) {
+                timeStep(title, id: id, value: value, delta: -1, maximum: maximum)
+                Text(title).font(theme.type.action)
+                    .foregroundStyle(theme.colors.ink)
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                    .frame(maxWidth: .infinity)
+                timeStep(title, id: id, value: value, delta: 1, maximum: maximum)
+            }
+        }
+        .frame(maxWidth: theme.metrics.dialSize)
+    }
+
+    private func timeStep(_ title: String, id: String, value: Binding<Int>, delta: Int, maximum: Int) -> some View {
+        let next = value.wrappedValue + delta
+        let symbol = delta > 0 ? "plus" : "minus"
+        return Button {
+            value.wrappedValue = next
+        } label: {
+            Image(systemName: symbol)
+                .font(theme.type.symbol(size: 16))
+                .frame(width: 36, height: 36)
+                .sunTzuSurface(.raised, radius: 18)
+                .frame(width: theme.metrics.hit, height: theme.metrics.hit)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(SunTzuKeyStyle(.content))
+        .foregroundStyle(theme.colors.accent)
+        .disabled(!(0...maximum).contains(next))
+        .accessibilityLabel((delta > 0 ? settings.text("增加", "Increase ") : settings.text("减少", "Decrease ")) + title)
+        .accessibilityIdentifier("reminder." + id + "." + symbol)
+    }
+
+    private var currentLanguageName: String {
+        switch settings.languagePreference {
+        case .system: settings.text("跟随系统", "System")
+        case .chinese: "简体中文"
+        case .traditionalChinese: "繁體中文"
+        case .english: "English"
+        }
+    }
+
+    private var languageSection: some View {
+        let title = settings.text("显示语言", "Display Language")
+        return SettingsCard(title: settings.text("语言", "Language")) {
+            HStack {
+                settingsItem(title, icon: theme.icons.language)
+                Spacer()
+                Menu {
+                    Picker(title, selection: $settings.languagePreference) {
+                        Label(settings.text("跟随系统", "System"), systemImage: theme.icons.language)
+                            .tag(ContentLanguagePreference.system)
+                        Label("简体中文", systemImage: theme.icons.chinese)
+                            .font(theme.type.font(.text, face: .chinese)).tag(ContentLanguagePreference.chinese)
+                        Label("繁體中文", systemImage: theme.icons.chinese)
+                            .font(theme.type.font(.text, face: .chinese)).tag(ContentLanguagePreference.traditionalChinese)
+                        Label("English", systemImage: theme.icons.english)
+                            .font(theme.type.font(.text, face: .english)).tag(ContentLanguagePreference.english)
+                    }
+                } label: {
+                    HStack(spacing: theme.metrics.tight) {
+                        Text(currentLanguageName).font(theme.type.caption)
+                        Image(systemName: "chevron.up.chevron.down").font(theme.type.symbol(size: 12))
+                    }
+                    .foregroundStyle(theme.colors.secondary)
+                    .frame(minWidth: theme.metrics.hit, minHeight: theme.metrics.hit)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(SunTzuKeyStyle(horizontalInset: theme.metrics.gap))
+                .accessibilityLabel(title)
+                .accessibilityValue(currentLanguageName)
+                .accessibilityIdentifier("settings.language")
+            }
+            .padding(.vertical, theme.metrics.small)
+
+            SunTzuNote(settings.text("一键切换简中、繁中或英文，桌面和锁屏小组件同步生效。",
+                                     "Switch languages across the app, Home Screen widgets, and Lock Screen widgets."))
+        }
+    }
 
     private var version: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
@@ -556,34 +847,146 @@ struct AppSettingsView: View {
     }
 
     private var widgetSettingsSection: some View {
-        Section {
-            widgetDisplayToggles
-            widgetGuideLink(.homeScreen(locale: Locale(identifier: settings.languageCode), icons: theme.icons))
-            widgetGuideLink(.lockScreen(locale: Locale(identifier: settings.languageCode), icons: theme.icons))
-        } header: {
-            SunTzuListHeader(settings.text("桌面小组件", "Home Screen Widgets"))
-        } footer: {
-            SunTzuNote(settings.hasFullAccess
-                ? settings.text("自由定制桌面小组件每日插画、日期、农历与金句展示。",
-                                "Customize daily artwork, date, and quote display on your Home Screen widgets.")
-                : settings.text("免费版小组件使用固定插画。永久解锁后，桌面小组件每日自动换新插画，并自由搭配农历与金句。",
-                                "Free widgets show a fixed illustration. Unlock for life for fresh daily artwork and full display customization."))
+        SettingsCard(title: settings.text("桌面小组件", "Home Screen Widgets")) {
+            if !settings.hasFullAccess {
+                widgetComparisonCard
+                    .padding(.bottom, theme.metrics.small)
+                settingsDivider
+            }
+            widgetDisplayToggle("每日换插画", "Daily Artwork", icon: "photo.on.rectangle", preference: "daily_artwork", isOn: $usesDailyArtwork)
+            settingsDivider
+            widgetDisplayToggle("每日换金句", "Daily Quote", icon: "quote.bubble", preference: "daily_quote", isOn: $usesDailyQuote)
+            if !settings.hasFullAccess {
+                widgetUnlockBanner
+            }
         }
     }
 
-    private var widgetDisplaySettings: some View {
-        List {
-            Section {
-                widgetDisplayToggles.sunTzuListRows()
-            } header: {
-                SunTzuListHeader(settings.text("桌面小组件", "Home Screen Widgets"))
-            } footer: {
-                SunTzuNote(settings.text("选择桌面小组件中要显示的内容。", "Choose what your Home Screen widgets show."))
+    private func requestWidgetUnlock(apply: (() -> Void)? = nil) {
+        widgetPaywallSource = .widget
+        pendingWidgetChange = apply
+        showsPaywall = true
+    }
+
+    private var widgetUnlockBanner: some View {
+        Button { requestWidgetUnlock() } label: {
+            HStack(spacing: theme.metrics.small) {
+                Image(systemName: theme.icons.crown).font(theme.type.symbol(size: 15))
+                VStack(alignment: .leading, spacing: theme.metrics.fine) {
+                    Text(settings.text("免费版仅显示固定插画和金句", "Free widgets show a fixed illustration and quote."))
+                        .foregroundStyle(theme.colors.secondary)
+                    Text(settings.text("永久解锁，每日自动换插画和对应金句",
+                                       "Unlock for life to get new artwork and its matching quote every day."))
+                        .fontWeight(.semibold)
+                }
+                .font(theme.type.note)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: theme.icons.more).font(theme.type.symbol(size: 12, weight: .semibold))
+            }
+            .foregroundStyle(theme.colors.accent)
+            .padding(.vertical, theme.metrics.tight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(SunTzuKeyStyle(.content))
+        .accessibilityIdentifier("settings.widget.unlock")
+    }
+
+    private func settingsItem(
+        _ title: String, icon: String, value: String? = nil, subtitle: String? = nil,
+        highlighted: Bool = false, locked: Bool = false
+    ) -> some View {
+        VStack(alignment: .leading, spacing: theme.metrics.fine) {
+            let row = SunTzuListRow(title, icon: icon, value: value)
+                .foregroundStyle(highlighted ? theme.colors.accent : theme.colors.ink)
+            if locked {
+                let badge = Text(settings.text("永久解锁", "Full Access"))
+                    .font(theme.type.label)
+                    .foregroundStyle(theme.colors.accent)
+                    .padding(.horizontal, theme.metrics.small)
+                    .padding(.vertical, theme.metrics.tiny)
+                    .background(theme.colors.accent.opacity(theme.list.badgeOpacity), in: Capsule())
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: theme.metrics.small) {
+                        row
+                        badge
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: theme.metrics.fine) {
+                        row
+                        badge
+                    }
+                    .padding(.vertical, theme.metrics.fine)
+                }
+            } else {
+                row
+            }
+            if let subtitle {
+                SunTzuNote(subtitle)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .sunTzuList()
-        .sunTzuInlineNavigation(title: settings.text("显示设置", "Display Settings"))
-        .toolbar(.visible, for: .navigationBar)
+        .multilineTextAlignment(.leading)
+        .frame(minHeight: theme.metrics.hit + theme.metrics.fine)
+    }
+
+    private var widgetComparisonCard: some View {
+        let locale = Locale(identifier: settings.languageCode)
+        let todayDate = (try? CalendarDate.localDate()) ?? (try! CalendarDate(year: 2026, month: 1, day: 1))
+        let page = DailyArtworkCatalog.page(for: todayDate) ?? DailyArtworkCatalog.pages.first
+        return Button { requestWidgetUnlock() } label: {
+            HStack(spacing: theme.metrics.gap) {
+                if let page {
+                    widgetCompareTile(
+                        page: page,
+                        date: todayDate,
+                        display: .init().resolved(hasFullAccess: false, languageCode: settings.languageCode),
+                        caption: settings.text("免费 · 固定图文", "Free · Fixed Art & Quote"),
+                        highlighted: false
+                    )
+                    widgetCompareTile(
+                        page: page,
+                        date: todayDate,
+                        display: .init().resolved(hasFullAccess: true, languageCode: settings.languageCode),
+                        caption: settings.text("永久解锁 · 每日换图文", "Full · Daily Art & Quote"),
+                        highlighted: true
+                    )
+                }
+            }
+            .padding(.vertical, theme.metrics.fine)
+            .environment(\.locale, locale)
+        }
+        .buttonStyle(SunTzuKeyStyle(.content))
+        .accessibilityIdentifier("settings.widget.compare")
+        .accessibilityLabel(settings.text("对比免费版固定的《美人计》插画和金句与永久解锁后每日更换的插画和金句", "Compare the fixed Beauty Stratagem artwork and quote with daily artwork and quotes after unlocking"))
+    }
+
+    private func widgetCompareTile(
+        page: ArtworkPage,
+        date: CalendarDate,
+        display: DesktopWidgetDisplayPreferences,
+        caption: String,
+        highlighted: Bool
+    ) -> some View {
+        let shape = RoundedRectangle(cornerRadius: theme.metrics.keyRadius, style: .continuous)
+        return VStack(spacing: theme.metrics.tight) {
+            ArtworkWidgetView(page: page, date: date, family: .systemSmall, display: display,
+                              previewArtwork: highlighted ? DailyArtworkCatalog.page(contentID: "Q135") : nil)
+                .aspectRatio(1, contentMode: .fit)
+                .clipShape(shape)
+                .overlay {
+                    if !highlighted {
+                        shape.strokeBorder(theme.colors.separator, lineWidth: theme.metrics.hairline)
+                    }
+                }
+            Text(caption)
+                .font(theme.type.label)
+                .foregroundStyle(highlighted ? theme.colors.accent : theme.colors.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func widgetGuideLink(_ guide: WidgetSetupGuide) -> some View {
@@ -591,61 +994,142 @@ struct AppSettingsView: View {
             WidgetSetupGuideView(guide: guide)
                 .calendarScreen("widget_guide")
         } label: {
-            SunTzuListRow(settings.text(guide.title, guide.englishTitle), icon: guide.icon)
+            settingsLinkLabel(settings.text(guide.title, guide.englishTitle), icon: guide.icon)
         }
     }
 
-    @ViewBuilder
-    private var widgetDisplayToggles: some View {
-        widgetDisplayToggle("每日换插画", "Daily Artwork", preference: "daily_artwork", isOn: $usesDailyArtwork, freeValue: false)
-        widgetDisplayToggle("显示日期", "Show Date", preference: "date", isOn: $showsWidgetDate, freeValue: true)
-        if settings.isChinese {
-            widgetDisplayToggle("显示农历", "Show Lunar Date", preference: "lunar_date", isOn: $showsWidgetLunarDate, freeValue: false)
-        }
-        widgetDisplayToggle("显示每日金句", "Show Daily Quote", preference: "daily_quote", isOn: $showsWidgetQuote, freeValue: true)
-    }
-
-    private var canCustomizeWidgets: Bool {
-        settings.hasFullAccess
-    }
-
-    private func widgetDisplayToggle(_ chinese: String, _ english: String, preference: String, isOn: Binding<Bool>, freeValue: Bool) -> some View {
-        let highlight = !canCustomizeWidgets && (preference == "daily_artwork" || preference == "lunar_date")
+    private func widgetDisplayToggle(_ chinese: String, _ english: String, icon: String, preference: String, isOn: Binding<Bool>) -> some View {
         return Toggle(isOn: Binding(
-            get: { canCustomizeWidgets ? isOn.wrappedValue : freeValue },
+            get: { settings.hasFullAccess && isOn.wrappedValue },
             set: { value in
                 let apply = {
-                    guard isOn.wrappedValue != value else { return }
-                    CalendarEvent.preference.log(["display_option": preference])
                     isOn.wrappedValue = value
                     WidgetCenter.shared.reloadTimelines(ofKind: DesktopWidgetDisplayPreferences.widgetKind)
+                    CalendarEvent.preference.log(["display_option": preference, "enabled": value ? "yes" : "no"])
                 }
-                if canCustomizeWidgets {
+                if settings.hasFullAccess {
                     apply()
-                } else if value != freeValue {
-                    pendingWidgetChange = apply
-                    showsPaywall = true
+                } else if value {
+                    requestWidgetUnlock(apply: apply)
                 }
             }
         )) {
-            HStack(spacing: 8) {
-                Text(settings.text(chinese, english))
-                    .foregroundStyle(theme.colors.ink)
-                if highlight {
-                    Text(settings.text("永久解锁", "Full Access"))
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(theme.colors.accent)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(theme.colors.accent.opacity(0.12), in: Capsule())
-                }
+            settingsItem(settings.text(chinese, english), icon: icon, locked: !settings.hasFullAccess)
+        }
+        .accessibilityIdentifier("settings.widget." + preference)
+    }
+
+    private enum AppearanceIcon: String, CaseIterable {
+        case classic = "Chinese", tiger = "Tiger", landscape = "Landscape", bamboo = "Bamboo"
+
+        var alternateName: String? { self == .classic ? nil : "AppIcon" + rawValue }
+
+        func title(in locale: Locale) -> String {
+            switch self {
+            case .classic: locale.calendarText("经典朱红", "Classic")
+            case .tiger: locale.calendarText("朱砂兵符", "Tiger Seal")
+            case .landscape: locale.calendarText("宣纸山河", "Ink Peaks")
+            case .bamboo: locale.calendarText("玄金兵书", "Gold Scroll")
             }
         }
     }
 
-    private func finishWidgetChange() {
+    private var appearanceIconSection: some View {
+        let supported = UIApplication.shared.supportsAlternateIcons
+        let columns = dynamicTypeSize.isAccessibilitySize ? 2 : 4
+        return SettingsCard(title: settings.text("外观图标", "App Icons")) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: theme.metrics.fine, alignment: .top), count: columns), spacing: theme.metrics.inset) {
+                ForEach(AppearanceIcon.allCases, id: \.self) { icon in
+                    iconButton(icon)
+                }
+            }
+            .disabled(!supported || changingIcon)
+            .padding(.vertical, theme.metrics.regular)
+            .alert(settings.text("图标切换失败，请稍后重试。", "Couldn’t change the app icon. Please try again."),
+                   isPresented: $iconChangeFailed) {
+                Button(settings.text("好", "OK"), role: .cancel) {}
+            }
+
+            if !supported {
+                SunTzuNote(settings.text("当前设备不支持切换图标。", "This device doesn’t support alternate app icons."))
+            } else if !settings.hasFullAccess {
+                SunTzuNote(settings.text("永久解锁后，可在 4 款 App 图标间自由切换。",
+                                         "Unlock Full Access to switch between all four app icons."))
+            }
+        }
+    }
+
+    private func iconButton(_ icon: AppearanceIcon) -> some View {
+        let selected = currentIconName == icon.alternateName
+        let locked = icon != .classic && !settings.hasFullAccess
+        let title = icon.title(in: Locale(identifier: settings.languageCode))
+        let shape = RoundedRectangle(cornerRadius: theme.metrics.keyRadius, style: .continuous)
+        return Button {
+            if locked {
+                pendingIcon = icon
+                showsPaywall = true
+            } else {
+                applyIcon(icon)
+            }
+        } label: {
+            VStack(spacing: theme.metrics.small) {
+                Image("IconPreview" + icon.rawValue)
+                    .resizable()
+                    .frame(width: 50, height: 50)
+                    .clipShape(shape)
+                    .overlay(shape.strokeBorder(theme.colors.selected, lineWidth: selected ? theme.metrics.tiny : 0))
+                    .sunTzuSurface(.raised, radius: theme.metrics.keyRadius)
+                    .overlay(alignment: .topTrailing) {
+                        if selected || locked {
+                            Image(systemName: selected ? theme.icons.check : theme.icons.locked)
+                                .font(theme.type.symbol(size: 10, weight: .bold))
+                                .foregroundStyle(theme.colors.onPrimary)
+                                .frame(width: theme.metrics.gutter, height: theme.metrics.gutter)
+                                .background(selected ? theme.colors.selected : theme.colors.accent.opacity(0.88), in: Circle())
+                                .offset(x: theme.metrics.fine, y: -theme.metrics.fine)
+                        }
+                    }
+                Text(title)
+                    .font(theme.type.label)
+                    .foregroundStyle(selected ? theme.colors.selected : theme.colors.ink)
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.85)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(SunTzuKeyStyle(.content))
+        .accessibilityLabel(title)
+        .accessibilityValue(locked ? settings.text("需永久解锁", "Requires Full Access") : "")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("settings.icon." + icon.rawValue)
+    }
+
+    private func applyIcon(_ icon: AppearanceIcon) {
+        let app = UIApplication.shared
+        guard !changingIcon, app.supportsAlternateIcons, icon == .classic || settings.hasFullAccess,
+              app.alternateIconName != icon.alternateName else { return }
+        changingIcon = true
+        Task { @MainActor in
+            defer {
+                currentIconName = app.alternateIconName
+                changingIcon = false
+            }
+            do {
+                try await app.setAlternateIconName(icon.alternateName)
+            } catch {
+                iconChangeFailed = true
+            }
+        }
+    }
+
+    private func finishSettingsChange() {
+        let icon = pendingIcon
+        pendingIcon = nil
+        if let icon, settings.hasFullAccess { applyIcon(icon) }
         let change = pendingWidgetChange
         pendingWidgetChange = nil
+        widgetPaywallSource = nil
         if settings.hasFullAccess { change?() }
         if CalendarReviewPolicy.hasPendingDelightMoment {
             reviewTrigger += 1
@@ -681,7 +1165,7 @@ private struct WidgetSetupGuide {
         englishTitle: "Home Screen Widgets",
         icon: icons.homeWidget,
         heading: locale.calendarText("将日历添加到主屏幕", "Add the Calendar to Your Home Screen"),
-        introduction: locale.calendarText("在桌面查看手绘插画、当天日期和金句。", "See artwork, today’s date, and a daily quote on your Home Screen."),
+        introduction: locale.calendarText("日期每天更新。免费版固定展示《美人计》插画和金句，永久解锁后可分别设置是否每日更换。", "The date updates daily. Free widgets show The Beauty Stratagem. With Full Access, artwork and quotes can update daily, independently."),
         steps: [
             .init(icons.tap, locale.calendarText("进入编辑模式", "Enter Edit Mode"), locale.calendarText("回到 \(deviceName) 主屏幕，长按空白处，直到 App 图标开始晃动。", "On your \(deviceName) Home Screen, touch and hold an empty area until the app icons jiggle.")),
             .init(icons.add, locale.calendarText("打开小组件列表", "Open the Widget Gallery"), locale.calendarText("轻点左上角的「编辑」，再选「添加小组件」。如果左上角直接显示「＋」，轻点「＋」即可。", "Tap Edit at the top left, then Add Widget. If you see a + button instead, tap it.")),
@@ -1235,9 +1719,11 @@ private struct WidgetPreviewGallery: View {
     @State private var datePresented = false
     @State private var showsDate = true
     @State private var showsLunar = true
-    @State private var showsQuote = true
+    @State private var usesDailyArtwork = true
+    @State private var usesDailyQuote = true
     private var display: DesktopWidgetDisplayPreferences {
-        .init(showsDate: showsDate, showsLunarDate: showsLunar, showsQuote: showsQuote)
+        .init(showsDate: showsDate, showsLunarDate: showsLunar, usesDailyQuote: usesDailyQuote,
+              usesDailyArtwork: usesDailyArtwork)
     }
     @State private var compact = false
     @State private var showsBackgrounds = false
@@ -1338,7 +1824,8 @@ private struct WidgetPreviewGallery: View {
             previewDate
             Toggle(locale.calendarText("显示日期与星期", "Show Date and Weekday"), isOn: $showsDate)
             Toggle(locale.calendarText("显示农历", "Show Lunar Date"), isOn: $showsLunar)
-            Toggle(locale.calendarText("显示每日金句", "Show Daily Quote"), isOn: $showsQuote)
+            Toggle(locale.calendarText("每日换插画", "Daily Artwork"), isOn: $usesDailyArtwork)
+            Toggle(locale.calendarText("每日换金句", "Daily Quote"), isOn: $usesDailyQuote)
             Toggle(locale.calendarText("小号 / 中号使用紧凑尺寸", "Use Compact Small / Medium Sizes"), isOn: $compact)
         }
         .font(theme.type.action)

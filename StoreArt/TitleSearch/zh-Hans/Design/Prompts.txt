@@ -24,7 +24,8 @@ Just underneath the two black lines, the exact source “《三十六计·美人
 Create a single line of dark cinnabar Chinese calligraphy “桌面小组件” on pure white. Lively brush rhythm, confident broad strokes and tapering dry brush ends. Single horizontal line, five Simplified Chinese characters. No other text, seals or decorations.
 成品 3840 × 1646。题字以正片叠底置于天空 (1158,511)，墨迹宽 668、高 152。金色竖线从 (1877,535) 开始，宽 5、高 104，颜色 #C0832D。副标题「每日一计，抬眼即读」使用思源宋体 SC Bold，82 px，字距 4 px，#8D1911，以字形边界中心 (2310,587) 对齐。保持天空底色，不加色块。
 
-Search.png · 搜索结果 · 5244 × 2950 · 16:9 通用素材
+Search.png · 搜索结果 · 3840 × 2560 · 3:2
+主标题与人物面部保留在安全区 (836, 765, 2168, 1030)。以下提示词仅记录漫画边框内的 16:9 原画。
 核心区域 1402 × 962，左上角 (1921,660)。中心黑色题字、红底白字全部保留在该区域内。左右人物、对白气泡、顶部城门及下方撤军延伸至区域外。
 原创漫画
 一口气看懂三十六计

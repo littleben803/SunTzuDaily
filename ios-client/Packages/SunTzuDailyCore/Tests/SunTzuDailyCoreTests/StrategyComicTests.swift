@@ -10,9 +10,40 @@ final class StrategyComicTests: XCTestCase {
     }
 
     private func readPages() throws -> [ComicPage] {
-        let data = try Data(contentsOf: assets.appendingPathComponent("StrategyIndex.dataset/index.json"))
+        let zlibURL = assets.appendingPathComponent("StrategyIndex.dataset/index.zlib")
+        let data: Data
+        if FileManager.default.fileExists(atPath: zlibURL.path) {
+            data = try Data(contentsOf: zlibURL).sunTzuDecompressedZlib()
+        } else {
+            data = try Data(contentsOf: assets.appendingPathComponent("StrategyIndex.dataset/index.json"))
+        }
         XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("/Users/"))
         return try JSONDecoder().decode([ComicPage].self, from: data)
+    }
+
+    func testComicIndexPreservesReaderOrderCoversAndLinks() throws {
+        let pages = try readPages()
+        let index = ComicIndex(pages: pages)
+        XCTAssertEqual(index.byID.count, pages.count)
+        XCTAssertEqual(index.byDay.count, 366)
+        for page in pages {
+            XCTAssertEqual(index.byID[page.id]?.chapter, page.chapter)
+            if let day = page.day {
+                XCTAssertEqual(index.byDay[(page.month ?? 12) * 100 + day]?.id, page.id)
+            }
+        }
+        for chapter in ComicChapter.allCases {
+            let expected = pages.filter { $0.chapter == chapter }
+            let panels = expected.flatMap(\.panels)
+            let volume = try XCTUnwrap(index.volumes[chapter])
+            XCTAssertEqual(volume.pages.map(\.id), expected.map(\.id))
+            XCTAssertEqual(volume.panels.map(\.id), panels.map(\.id))
+            func cover(_ ratio: CGFloat) -> String? {
+                panels.filter { $0.ratio > 1 }.min { abs($0.ratio - ratio) < abs($1.ratio - ratio) }?.id
+            }
+            XCTAssertEqual(volume.shelfCover, cover(3 / 2))
+            XCTAssertEqual(volume.detailCover, cover(4 / 3))
+        }
     }
 
     func testLibraryBooksPartitionChaptersInReadingOrder() {
@@ -27,12 +58,20 @@ final class StrategyComicTests: XCTestCase {
         for book in ComicBook.allCases {
             let free = book.chapters.filter { ComicEntryPoint.library.allows($0, hasFullAccess: false) }
             XCTAssertEqual(free, Array(book.chapters.prefix(2)))
+            let detailFree = book.chapters.filter { ComicEntryPoint.detail.allows($0, hasFullAccess: false) }
+            XCTAssertEqual(detailFree, free)
             for chapter in book.chapters {
-                XCTAssertFalse(ComicEntryPoint.detail.allows(chapter, hasFullAccess: false))
+                let expectedFreeLevel: ComicAccessLevel = free.contains(chapter) ? .full : .firstSectionPreview
+                XCTAssertEqual(ComicEntryPoint.library.accessLevel(for: chapter, hasFullAccess: false), expectedFreeLevel)
+                XCTAssertEqual(ComicEntryPoint.detail.accessLevel(for: chapter, hasFullAccess: false), expectedFreeLevel)
                 XCTAssertTrue(ComicEntryPoint.library.allows(chapter, hasFullAccess: true))
                 XCTAssertTrue(ComicEntryPoint.detail.allows(chapter, hasFullAccess: true))
             }
         }
+        XCTAssertEqual(ComicChapter.assessments.nextChapter, .campaign)
+        XCTAssertNil(ComicChapter.intelligence.nextChapter)
+        XCTAssertEqual(ComicChapter.crossing.nextChapter, .relievingZhao)
+        XCTAssertNil(ComicChapter.withdrawToSurvive.nextChapter)
     }
 
     func testComicVolumeOrder() throws {

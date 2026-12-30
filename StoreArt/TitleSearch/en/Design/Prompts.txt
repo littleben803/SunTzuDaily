@@ -18,7 +18,8 @@ Use case: text-localization. Premium English lettering for a campaign. Replace a
 
 Multiply the lettering on the sky at (1142,511), 774 × 152. Place a #C0832D gold divider at (1960,535), 5 × 104. Set the tagline in Baskerville Bold 57 px, #8D1911, glyphs centered at (2353,587). Set the quotation in Baskerville Bold 68 px, #21170E, left edge x=1412, line centers y=810,891,964. Align the two gold source lines to that same edge, 46 px, #A0570B, at y=1043,1100.
 
-Search.png · Search results · 5244 × 2950 · Universal 16:9
+Search.png · Search results · 3840 × 2560 · 3:2
+Keep the main headline and faces within (836, 765, 2168, 1030). The following prompts describe the original 16:9 artwork used inside the comic frame.
 Safe area 1402 × 962 at (1921,660). Keep both the black title and the white lettering inside it. Expressions and side dialogue extend beyond this area.
 Original Comics
 36 STRATAGEMS COME ALIVE

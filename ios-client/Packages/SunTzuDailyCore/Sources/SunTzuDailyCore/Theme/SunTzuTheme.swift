@@ -28,6 +28,9 @@ public struct SunTzuTheme: Sendable {
 
     public struct Colors: Sendable {
         public var paper = Color(rgb: 0xF2E8E0)
+        public var playbookPeach = Color(rgb: 0xFFE0CD)
+        public var playbookSage = Color(rgb: 0xE9E5C9)
+        public var playbookBlue = Color(rgb: 0xE1E5E5)
         public var highlight = Color.white
         public var shadow = Color(rgb: 0xD6C8BD)
         public var ink = Color(rgb: 0x23201D)
@@ -137,7 +140,7 @@ public struct SunTzuTheme: Sendable {
     public struct Icons: Sendable {
         public var today = "square.3.layers.3d"
         public var library = "book"
-        public var yearbook = "calendar"
+        public var playbook = "scroll"
         public var wallpaper = "photo"
         public var favorite = "bookmark"
         public var saved = "bookmark.fill"
@@ -188,7 +191,7 @@ public struct SunTzuTheme: Sendable {
             case .today: today
             case .library: library
             case .wallpaper: wallpaper
-            case .yearbook: yearbook
+            case .playbook: playbook
             case .settings: settings
             }
         }
