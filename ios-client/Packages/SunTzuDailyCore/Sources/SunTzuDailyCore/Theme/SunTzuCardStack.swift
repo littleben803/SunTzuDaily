@@ -1,7 +1,7 @@
 #if os(iOS)
 import SwiftUI
 
-/// The caller supplies only permitted neighbors. A nil neighbor produces edge resistance.
+/// Neighbors are noninteractive previews. A missing neighbor produces edge resistance.
 @available(iOS 17, *)
 public struct SunTzuCardStack<Card: View>: View {
     public typealias Direction = SunTzuInteraction.Direction
@@ -11,17 +11,21 @@ public struct SunTzuCardStack<Card: View>: View {
     @State private var axis: SunTzuInteraction.Axis?
     @State private var drag = CGSize.zero
     @State private var exiting: Direction?
+    @State private var returning: Direction?
     private let card: Card
     private let neighbor: (Direction) -> Card?
+    private let canChange: (Direction) -> Bool
     private let change: (Direction) -> Void
     private let boundary: (Direction) -> Void
     private let expand: () -> Void
 
     public init(onChange: @escaping (Direction) -> Void, onExpand: @escaping () -> Void,
                 onBoundary: @escaping (Direction) -> Void = { _ in },
+                canChange: @escaping (Direction) -> Bool = { _ in true },
                 @ViewBuilder card: () -> Card, neighbor: @escaping (Direction) -> Card?) {
         self.card = card()
         self.neighbor = neighbor
+        self.canChange = canChange
         self.change = onChange
         self.boundary = onBoundary
         self.expand = onExpand
@@ -35,7 +39,8 @@ public struct SunTzuCardStack<Card: View>: View {
     public var body: some View {
         GeometryReader { proxy in
             let width = proxy.size.width
-            let next = axis == .horizontal ? neighbor(direction) : nil
+            let preview = axis == .horizontal ? direction : returning
+            let next = preview.flatMap(neighbor)
             let p = theme.reduceMotion ? 0 : pulling
             let x = axis == .horizontal && !theme.reduceMotion
                 ? drag.width * (next == nil ? theme.motion.edgeResistance : 1) : 0
@@ -54,11 +59,11 @@ public struct SunTzuCardStack<Card: View>: View {
                         .offset(x: m.fine * depth, y: m.paperStep * depth * (1 + p))
                         .accessibilityHidden(true)
                 }
-                if let next, !theme.reduceMotion {
+                if let next, let preview, !theme.reduceMotion {
                     next.frame(width: width, height: proxy.size.height)
                         .sunTzuSurface(.paper, radius: m.cardRadius)
                         .scaleEffect(motion.backingScale + (1 - motion.backingScale) * progress)
-                        .rotationEffect(.degrees((1 - progress) * Double(direction.rawValue) * m.paperAngle))
+                        .rotationEffect(.degrees((1 - progress) * Double(preview.rawValue) * m.paperAngle))
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
                 card.frame(width: width, height: proxy.size.height)
@@ -74,13 +79,17 @@ public struct SunTzuCardStack<Card: View>: View {
             }
             .accessibilityAction(named: Text(locale.calendarText("展开", "Expand")), expand)
             .accessibilityAction(named: Text(locale.calendarText("前一天", "Previous day"))) {
-                if neighbor(.previous) != nil { change(.previous) } else { boundary(.previous) }
+                if canTurn(.previous) { change(.previous) } else { boundary(.previous) }
             }
             .accessibilityAction(named: Text(locale.calendarText("后一天", "Next day"))) {
-                if neighbor(.next) != nil { change(.next) } else { boundary(.next) }
+                if canTurn(.next) { change(.next) } else { boundary(.next) }
             }
         }
         .padding(.bottom, theme.metrics.paperStep * 3)
+    }
+
+    private func canTurn(_ target: Direction) -> Bool {
+        canChange(target) && neighbor(target) != nil
     }
 
     private func gesture(width: CGFloat) -> some Gesture {
@@ -100,7 +109,7 @@ public struct SunTzuCardStack<Card: View>: View {
                     restore()
                     expand()
                 case .change(let target):
-                    guard neighbor(target) != nil else {
+                    guard canTurn(target) else {
                         restore()
                         boundary(target)
                         return
@@ -124,9 +133,13 @@ public struct SunTzuCardStack<Card: View>: View {
     }
 
     private func restore() {
-        withAnimation(theme.spring(theme.motion.settleDuration)) {
+        // Keep the same artwork under the front card until it covers the stack again.
+        returning = axis == .horizontal && !theme.reduceMotion ? direction : nil
+        withAnimation(theme.spring(theme.motion.settleDuration), completionCriteria: .removed) {
             drag = .zero
             axis = nil
+        } completion: {
+            returning = nil
         }
     }
 }

@@ -348,7 +348,8 @@ struct TodayView: View {
                                             : .easeInOut(duration: motion.settleDuration)
         return ZStack {
             // Keep the artwork behind the detail throughout the interactive pull.
-            if let item = item(for: selectedDate) {
+            if dateAccess.allows(selectedDate, hasFullAccess: settings.hasFullAccess),
+               let item = cardItem(for: selectedDate) {
                 stack(item)
                     .frame(width: layout.stackWidth)
                     .id(routeRevision)
@@ -376,9 +377,8 @@ struct TodayView: View {
         .onChange(of: routeRevision) { _, _ in detail = nil }
     }
 
-    private func item(for value: Date) -> CatalogItem? {
-        guard dateAccess.allows(value, hasFullAccess: settings.hasFullAccess),
-              let date = try? CalendarDate.localDate(at: value, timeZone: .autoupdatingCurrent),
+    private func cardItem(for value: Date) -> CatalogItem? {
+        guard let date = try? CalendarDate.localDate(at: value, timeZone: .autoupdatingCurrent),
               let page = DailyArtworkCatalog.page(for: date) else { return nil }
         return CatalogItem(date: date, page: page)
     }
@@ -386,10 +386,17 @@ struct TodayView: View {
     private func stack(_ item: CatalogItem) -> some View {
         let origin = selectedDate
         let revision = routeRevision
+        func destination(_ direction: SunTzuInteraction.Direction) -> Date? {
+            dateAccess.date(byAddingDays: direction.rawValue, to: origin)
+        }
+        func canOpen(_ date: Date) -> Bool {
+            TodayCardAccess().allows(date, hasFullAccess: settings.hasFullAccess)
+        }
         let turn: (SunTzuInteraction.Direction) -> Void = { direction in
             guard selectedDate == origin, revision == routeRevision,
-                  let target = dateAccess.date(byAddingDays: direction.rawValue, to: origin) else { return }
-            guard TodayCardAccess().allows(target, hasFullAccess: settings.hasFullAccess) else {
+                  let target = destination(direction) else { return }
+            // Recheck at commit in case access changed during the exit animation.
+            guard canOpen(target) else {
                 onDateLimit(target)
                 return
             }
@@ -397,15 +404,12 @@ struct TodayView: View {
             let event: CalendarEvent = direction == .next ? .nextDay : .previousDay
             event.log()
         }
-        // Resolve at most two authorized neighbors once per card, outside the drag updates.
-        func adjacent(_ direction: SunTzuInteraction.Direction) -> CatalogItem? {
-            guard let date = dateAccess.date(byAddingDays: direction.rawValue, to: origin) else { return nil }
-            return self.item(for: date)
-        }
-        let previous = adjacent(.previous)
-        let next = adjacent(.next)
+        // Both neighbors can be previewed, even across the free window.
+        let previous = destination(.previous).flatMap(cardItem(for:))
+        let next = destination(.next).flatMap(cardItem(for:))
         let nearby = [previous, next].compactMap { $0?.page.imageRequest() }
-        return SunTzuCardStack(onChange: turn, onExpand: { open(item) }, onBoundary: turn) {
+        return SunTzuCardStack(onChange: turn, onExpand: { open(item) }, onBoundary: turn,
+                               canChange: { destination($0).map(canOpen) ?? false }) {
             face(item, neighbors: nearby)
         } neighbor: { direction in
             (direction == .next ? next : previous).map { face($0, neighbors: []) }
