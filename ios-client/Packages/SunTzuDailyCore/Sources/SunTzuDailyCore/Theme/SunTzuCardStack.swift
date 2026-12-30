@@ -12,6 +12,7 @@ public struct SunTzuCardStack<Card: View>: View {
     @State private var drag = CGSize.zero
     @State private var exiting: Direction?
     @State private var returning: Direction?
+    @State private var returnRevision = 0
     private let card: Card
     private let neighbor: (Direction) -> Card?
     private let canChange: (Direction) -> Bool
@@ -46,6 +47,11 @@ public struct SunTzuCardStack<Card: View>: View {
                 ? drag.width * (next == nil ? theme.motion.edgeResistance : 1) : 0
             let progress = min(1, abs(x) / max(1, width))
             let m = theme.metrics, motion = theme.motion
+            let lift = max(p, min(1, abs(x) / max(1, motion.liftTravel)))
+            let reveal = 1 - (1 - progress) * (1 - progress)
+            let tilt = motion.paperTilt * Double(x / max(motion.liftTravel, abs(x), 1))
+            let depth = theme.depth
+            let shadow = depth.offset + (depth.lift - depth.offset) * lift
             ZStack {
                 ForEach([2, 1], id: \.self) { index in
                     let depth = CGFloat(index)
@@ -62,15 +68,28 @@ public struct SunTzuCardStack<Card: View>: View {
                 if let next, let preview, !theme.reduceMotion {
                     next.frame(width: width, height: proxy.size.height)
                         .sunTzuSurface(.paper, radius: m.cardRadius)
-                        .scaleEffect(motion.backingScale + (1 - motion.backingScale) * progress)
-                        .rotationEffect(.degrees((1 - progress) * Double(preview.rawValue) * m.paperAngle))
+                        .scaleEffect(motion.backingScale + (1 - motion.backingScale) * reveal)
+                        .rotationEffect(.degrees((1 - reveal) * Double(preview.rawValue) * m.paperAngle))
+                        .offset(y: m.paperStep * (1 - reveal))
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
                 card.frame(width: width, height: proxy.size.height)
                     .contentShape(Rectangle())
-                    .sunTzuSurface(axis == nil ? .paper : .lifted, radius: m.cardRadius)
-                    .rotationEffect(.degrees(motion.pullRotation * p + motion.swipeRotation * x / max(1, width)))
-                    .offset(x: x, y: -motion.cardLift * (p + progress * (1 - progress)))
+                    .background {
+                        if theme.flat || theme.highContrast {
+                            PaperSurface(style: .paper, radius: m.cardRadius)
+                        } else {
+                            // Cast the shadow from the paper, never from the full-resolution image.
+                            RoundedRectangle(cornerRadius: m.cardRadius, style: .continuous)
+                                .fill(theme.colors.paper)
+                                .shadow(color: theme.colors.highlight, radius: depth.blur / 2, x: -depth.offset, y: -depth.offset)
+                                .shadow(color: theme.colors.contact, radius: shadow, x: depth.offset / 2, y: shadow)
+                                .shadow(color: theme.colors.contact.opacity(1 - lift), radius: m.stroke, y: m.pressDepth)
+                        }
+                    }
+                    .rotation3DEffect(.degrees(tilt), axis: (x: 0, y: 1, z: 0), perspective: 0.35)
+                    .rotationEffect(.degrees(motion.pullRotation * p * 0.35 + motion.swipeRotation * x / max(1, width)))
+                    .offset(x: x, y: -motion.cardLift * max(p, lift * 0.55))
             }
             .simultaneousGesture(gesture(width: width))
             .allowsHitTesting(exiting == nil)
@@ -106,8 +125,10 @@ public struct SunTzuCardStack<Card: View>: View {
                 switch motion.result(axis: axis, delta: value.translation, velocityX: value.velocity.width, width: width) {
                 case .returnToStack: restore()
                 case .expand:
-                    restore()
+                    // The reading transition takes over the lift without a separate spring back.
                     expand()
+                    drag = .zero
+                    axis = nil
                 case .change(let target):
                     guard canTurn(target) else {
                         restore()
@@ -134,12 +155,14 @@ public struct SunTzuCardStack<Card: View>: View {
 
     private func restore() {
         // Keep the same artwork under the front card until it covers the stack again.
+        returnRevision &+= 1
+        let revision = returnRevision
         returning = axis == .horizontal && !theme.reduceMotion ? direction : nil
         withAnimation(theme.spring(theme.motion.settleDuration), completionCriteria: .removed) {
             drag = .zero
             axis = nil
         } completion: {
-            returning = nil
+            if revision == returnRevision { returning = nil }
         }
     }
 }

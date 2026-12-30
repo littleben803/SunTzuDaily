@@ -17,8 +17,17 @@ public struct SunTzuInteraction: Sendable {
     public var swipeRotation: Double = 8
     public var pullRotation: Double = -3
     public var cardLift: CGFloat = 18
+    public var paperTilt: Double = 3.5
+    public var liftTravel: CGFloat = 64
+    public var unfoldDuration = 0.38
+    public var bookmarkTravel: CGFloat = 3
     public var backingScale: CGFloat = 0.94
     public var pressDuration = 0.12
+    public var keyDownDuration = 0.085
+    public var tabReturnDuration = 0.22
+    public var tabPressedScale: CGFloat = 0.98
+    public var tabPressedOpacity = 0.86
+    public var tabEntryOpacity = 0.58
     public var snapDuration = 0.22
     public var settleDuration = 0.30
     public var exitDuration = 0.26

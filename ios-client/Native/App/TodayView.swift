@@ -40,6 +40,7 @@ struct ArtworkCardFace: View {
 
     @Environment(\.sunTzuTheme) private var theme
     @Environment(\.locale) private var locale
+    @Environment(\.sunTzuDayTransition) private var dayTransition
     let card: SunTzuCardContent
     let art: DailyStrategy
     var controls: Controls? = nil
@@ -73,12 +74,23 @@ struct ArtworkCardFace: View {
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: preview ? theme.metrics.compactCardRadius : theme.metrics.cardRadius, style: .continuous))
+                .overlay { dayAnchor(.illustration) }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
+    // Only the front card supplies anchors. Its artwork stays mounted under the reader.
+    @ViewBuilder private func dayAnchor(_ id: SunTzuDayAnchor) -> some View {
+        if let dayTransition {
+            Color.clear
+                .matchedGeometryEffect(id: id, in: dayTransition, properties: id == .quote ? .position : .frame)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
     private func header(compact: Bool, size: CGSize) -> some View {
-        let vermilion = Color(red: 0.467, green: 0.06, blue: 0.035)
+        let vermilion = theme.card.vermilion
         let narrow = !preview && size.width < 300
         let scale = min(1.35, size.width / 194, size.height / 195)
         let dateScale = narrow ? min(1, size.width / 264) : 1
@@ -95,9 +107,9 @@ struct ArtworkCardFace: View {
                 let saved = controls.saved
                 Button { saved.wrappedValue.toggle() } label: {
                     Image(systemName: saved.wrappedValue ? theme.icons.saved : theme.icons.favorite)
-                        .foregroundStyle(saved.wrappedValue ? vermilion : theme.colors.ink)
                 }
-                .buttonStyle(SunTzuArtworkButtonStyle())
+                .buttonStyle(SunTzuArtworkButtonStyle(bookmarked: saved.wrappedValue))
+                .id(card.date)
                 .accessibilityIdentifier("today.bookmark")
                 .accessibilityLabel(saved.wrappedValue ? locale.calendarText("取消收藏", "Remove from saved") : locale.calendarText("收藏", "Save"))
             }
@@ -235,6 +247,7 @@ struct ArtworkCardFace: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: right ? .trailing : .leading)
+        .overlay { dayAnchor(.quote) }
         .buttonStyle(.plain).foregroundStyle(ivory)
         .shadow(color: .black.opacity(0.95), radius: 1, y: 1)
         .shadow(color: .black.opacity(0.60), radius: 4, y: 2)
@@ -291,6 +304,10 @@ struct TodayView: View {
     let onSaveLimit: (CatalogItem) -> Void
     var reviewTriggerSignal = 0
     @State private var detail: CatalogItem?
+    @State private var slidingOut = false
+    @Namespace private var dayTransition
+    @State private var dayFeedback = false
+    @State private var bookmarkFeedback = false
     @State private var showSource = false
     @State private var reviewTrigger = 0
 
@@ -299,6 +316,8 @@ struct TodayView: View {
             cards(viewport: viewport.size)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .sensoryFeedback(.impact(weight: .light), trigger: dayFeedback)
+        .sensoryFeedback(.selection, trigger: bookmarkFeedback)
         .onChange(of: reviewTriggerSignal) { _, _ in
             reviewTrigger += 1
         }
@@ -318,12 +337,7 @@ struct TodayView: View {
         let layout = ArtworkCardLayout(viewport: viewport, regular: horizontalSizeClass == .regular, theme: theme)
         let expanded = detail != nil
         let motion = theme.motion
-        // Clear the bottom gutter and shadow even when the card height is capped on iPad.
-        let exitDistance = viewport.height + theme.depth.offset + theme.depth.blur
-        let transition = AnyTransition.asymmetric(insertion: .move(edge: .bottom),
-                                                  removal: .offset(y: exitDistance))
-        let animation: Animation = expanded ? .smooth(duration: motion.cardResponse)
-                                            : .easeInOut(duration: motion.settleDuration)
+        let animation = Animation.smooth(duration: expanded ? motion.unfoldDuration : motion.settleDuration)
         return ZStack {
             // Keep the artwork behind the detail throughout the interactive pull.
             if dateAccess.allows(selectedDate, hasFullAccess: settings.hasFullAccess),
@@ -331,7 +345,7 @@ struct TodayView: View {
                 stack(item)
                     .frame(width: layout.stackWidth)
                     .id(routeRevision)
-                    .scaleEffect(expanded && !theme.reduceMotion ? motion.backingScale : 1, anchor: .top)
+                    .scaleEffect(expanded && !slidingOut && !theme.reduceMotion ? motion.backingScale : 1, anchor: .top)
                     .allowsHitTesting(!expanded)
                     .accessibilityElement(children: expanded ? .ignore : .contain)
                     .accessibilityHidden(expanded)
@@ -340,19 +354,47 @@ struct TodayView: View {
             }
             if let detail {
                 ReadingDetail(item: detail, sourceVisible: showSource, saved: $saved, onSaveLimit: onSaveLimit,
-                              onShared: { reviewTrigger += 1 }) {
-                    self.detail = nil
-                    reviewTrigger += 1
-                }
+                              onShared: { reviewTrigger += 1 },
+                              onPullClose: slideDetailOut,
+                              close: theme.reduceMotion ? finishReading : slideDetailOut)
+                    .environment(\.sunTzuDayTransition, theme.reduceMotion ? nil : dayTransition)
                     .modifier(DetailShadowFade())
+                    .offset(y: slidingOut ? viewport.height + theme.depth.blur + theme.depth.offset : 0)
+                    .allowsHitTesting(!slidingOut)
+                    .accessibilityHidden(slidingOut)
                     .calendarScreen("today_reading_detail")
-                    .transition(theme.reduceMotion ? .opacity : transition)
+                    // Keep the moving artwork opaque so body text never bleeds through it.
+                    .transition(theme.reduceMotion ? .opacity : .scale(scale: 0.99, anchor: .top))
                     .zIndex(1)
             }
         }
         .frame(width: layout.contentSize.width, height: layout.contentSize.height)
         .animation(theme.reduceMotion ? .easeOut(duration: motion.fadeDuration) : animation, value: expanded)
-        .onChange(of: routeRevision) { _, _ in detail = nil }
+        .onChange(of: routeRevision) { _, _ in
+            slidingOut = false
+            detail = nil
+        }
+    }
+
+    private func slideDetailOut() {
+        guard !slidingOut else { return }
+        // Keep both matched views in their current roles until the sheet has cleared the viewport.
+        withAnimation(.easeOut(duration: theme.motion.settleDuration), completionCriteria: .removed) {
+            slidingOut = true
+        } completion: {
+            guard slidingOut else { return }
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                slidingOut = false
+                finishReading()
+            }
+        }
+    }
+
+    private func finishReading() {
+        detail = nil
+        reviewTrigger += 1
     }
 
     private func cardItem(for value: Date) -> CatalogItem? {
@@ -379,6 +421,7 @@ struct TodayView: View {
                 return
             }
             selectedDate = target
+            dayFeedback.toggle()
             let event: CalendarEvent = direction == .next ? .nextDay : .previousDay
             event.log()
         }
@@ -388,7 +431,7 @@ struct TodayView: View {
         let nearby = [previous, next].compactMap { $0?.page.imageRequest() }
         return SunTzuCardStack(onChange: turn, onExpand: { open(item) }, onBoundary: turn,
                                canChange: { destination($0).map(canOpen) ?? false }) {
-            face(item, neighbors: nearby)
+            face(item, neighbors: nearby, isFront: true)
         } neighbor: { direction in
             (direction == .next ? next : previous).map { face($0, neighbors: []) }
         }
@@ -397,9 +440,10 @@ struct TodayView: View {
     private func open(_ item: CatalogItem, source: Bool = false) {
         showSource = source
         detail = item
+        dayFeedback.toggle()
     }
 
-    @ViewBuilder private func face(_ item: CatalogItem, neighbors: [ArtworkRequest]) -> some View {
+    @ViewBuilder private func face(_ item: CatalogItem, neighbors: [ArtworkRequest], isFront: Bool = false) -> some View {
         if let request = item.page.imageRequest() {
             // The share action uses this illustration, so always request the full portrait.
             ArtworkImageView(request, neighbors: neighbors,
@@ -414,6 +458,7 @@ struct TodayView: View {
                                                            return
                                                        }
                                                        saved.set(isSaved, id: id, year: item.date.year)
+                                                       bookmarkFeedback.toggle()
                                                        if isSaved && saved.entries.count >= 3 && CalendarReviewPolicy.hasReadAtLeastOne {
                                                            CalendarReviewPolicy.markDelightMoment()
                                                            reviewTrigger += 1
@@ -421,6 +466,7 @@ struct TodayView: View {
                                                    }),
                                     expand: { open(item) }, source: { open(item, source: true) },
                                     onShared: { reviewTrigger += 1 })
+                        .environment(\.sunTzuDayTransition, isFront && detail == nil && !theme.reduceMotion ? dayTransition : nil)
                 } else {
                     theme.colors.paper
                 }
@@ -484,11 +530,13 @@ struct ReadingDetail: View {
     var saved: Binding<SavedCards>? = nil
     var onSaveLimit: ((CatalogItem) -> Void)? = nil
     var onShared: (() -> Void)? = nil
+    private let onPullClose: (() -> Void)?
     @State private var section: SunTzuReadingSection = .meaning
     @State private var sourceVisible: Bool
     @State private var switchedSection = false
     @State private var readingStart: ContinuousClock.Instant?
     @State private var closedByReader = false
+    @State private var bookmarkFeedback = false
     @State private var draft: ShareCardDraft?
     @State private var didShare = false
     let close: () -> Void
@@ -498,11 +546,13 @@ struct ReadingDetail: View {
          saved: Binding<SavedCards>? = nil,
          onSaveLimit: ((CatalogItem) -> Void)? = nil,
          onShared: (() -> Void)? = nil,
+         onPullClose: (() -> Void)? = nil,
          close: @escaping () -> Void) {
         self.item = item
         self.saved = saved
         self.onSaveLimit = onSaveLimit
         self.onShared = onShared
+        self.onPullClose = onPullClose
         _sourceVisible = State(initialValue: sourceVisible)
         self.close = close
     }
@@ -523,6 +573,7 @@ struct ReadingDetail: View {
         }) { card in
             DailyShareStudio(card: card) { didShare = true }
         }
+        .sensoryFeedback(.selection, trigger: bookmarkFeedback)
         .onChange(of: section) { _, _ in switchedSection = true }
         .onAppear { readingStart = .now }
         .onDisappear {
@@ -563,6 +614,7 @@ struct ReadingDetail: View {
             return
         }
         saved.wrappedValue.set(next, id: id, year: item.date.year)
+        bookmarkFeedback.toggle()
         if next && saved.wrappedValue.entries.count >= 3 && CalendarReviewPolicy.hasReadAtLeastOne {
             CalendarReviewPolicy.markDelightMoment()
         }
@@ -583,6 +635,12 @@ struct ReadingDetail: View {
             isSaved: isSavedValue,
             onToggleSave: toggleAction,
             onShare: shareAction,
+            onPullClose: onPullClose.map { dismiss in
+                {
+                    closedByReader = true
+                    dismiss()
+                }
+            },
             onClose: closeReading,
             onSource: {
                 sourceVisible = section != .meaning || !sourceVisible
@@ -701,6 +759,7 @@ struct FavoritesView: View {
                     .buttonStyle(SunTzuKeyStyle())
                     .accessibilityLabel(settings.text("关闭", "Close"))
                 }
+                .keyBackgroundOnly()
             }
         }
         .onChange(of: saved) { _, cards in

@@ -378,8 +378,20 @@ struct OnboardingView: View {
     }
 }
 
-private struct WallpaperIntroduction: View {
+private struct OnboardingCardFrame: ViewModifier {
     @Environment(\.sunTzuTheme) private var theme
+    let front: Bool
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: theme.metrics.cardRadius)
+        content
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(theme.colors.highlight, lineWidth: 2))
+            .shadow(color: theme.colors.contact, radius: front ? 8 : 4, y: front ? 7 : 3)
+    }
+}
+
+private struct WallpaperIntroduction: View {
     @Environment(\.displayScale) private var scale
     let artworkOnly: Bool
     let tablet: Bool
@@ -396,8 +408,7 @@ private struct WallpaperIntroduction: View {
                     }
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 30))
-            .shadow(color: theme.colors.contact.opacity(0.65), radius: 6, y: 4)
+            .modifier(OnboardingCardFrame(front: true))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -786,8 +797,7 @@ private struct OnboardingTodayCards: View {
     }
 
     private func card(_ page: ArtworkPage, size: CGSize, front: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: theme.metrics.cardRadius)
-        return ZStack {
+        ZStack {
             theme.colors.paper
             if let request = page.previewRequest(size: size, scale: scale) {
                 ArtworkImageView(request) { bitmap in
@@ -815,9 +825,7 @@ private struct OnboardingTodayCards: View {
                 .padding(size.width * 0.06)
             }
         }
-        .clipShape(shape)
-        .overlay(shape.strokeBorder(theme.colors.highlight, lineWidth: 2))
-        .shadow(color: theme.colors.contact, radius: front ? 8 : 4, y: front ? 7 : 3)
+        .modifier(OnboardingCardFrame(front: front))
     }
 
     private func swipe(width: CGFloat) -> some Gesture {

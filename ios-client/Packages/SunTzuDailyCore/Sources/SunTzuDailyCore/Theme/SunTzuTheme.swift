@@ -78,6 +78,9 @@ public struct SunTzuTheme: Sendable {
         public var inset: CGFloat = 3
         public var innerBlur: CGFloat = 3.5
         public var hoverLift: CGFloat = 1
+        public var latchedDepth: CGFloat = 1
+        public var keyDownScale: CGFloat = 0.95
+        public var latchedScale: CGFloat = 0.98
         public var pressedLightOpacity = 0.16
         public var contentPressedOpacity = 0.75
 

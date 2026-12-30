@@ -7,10 +7,14 @@ public struct SunTzuTabBar: View {
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var size
     @Binding private var selection: SunTzuTab
+    @Binding private var pressedTab: SunTzuTab?
+    @State private var selectionFeedback = false
     private let vertical: Bool
 
-    public init(selection: Binding<SunTzuTab>, vertical: Bool = false) {
+    public init(selection: Binding<SunTzuTab>, vertical: Bool = false,
+                pressedTab: Binding<SunTzuTab?> = .constant(nil)) {
         _selection = selection
+        _pressedTab = pressedTab
         self.vertical = vertical
     }
 
@@ -19,7 +23,11 @@ public struct SunTzuTabBar: View {
         let layout = vertical ? AnyLayout(VStackLayout(spacing: m.gap)) : AnyLayout(HStackLayout(spacing: m.small))
         layout {
             ForEach(SunTzuTab.allCases, id: \.self) { item in
-                Button { selection = item } label: {
+                Button {
+                    guard selection != item else { return }
+                    selection = item
+                    selectionFeedback.toggle()
+                } label: {
                     VStack(spacing: m.fine) {
                         Image(systemName: theme.icons[item]).font(theme.type.symbol(size: m.icon))
                         if !size.isAccessibilitySize || vertical {
@@ -27,12 +35,31 @@ public struct SunTzuTabBar: View {
                         }
                     }
                     .frame(maxWidth: .infinity, minHeight: m.tabHeight)
+                    .modifier(TabKeyPressure(item: item, pressedTab: $pressedTab))
                 }
-                .buttonStyle(SunTzuKeyStyle(selected: selection == item))
+                .buttonStyle(SunTzuKeyStyle(.interlocking, selected: selection == item))
                 .accessibilityLabel(item.title(locale))
                 .accessibilityIdentifier("tab.\(item)")
             }
         }
+        .sensoryFeedback(.selection, trigger: selectionFeedback)
+    }
+}
+
+/// Observe the button's native press lifecycle, including drag-out cancellation.
+@available(iOS 17, *)
+private struct TabKeyPressure: ViewModifier {
+    @Environment(\.sunTzuKeyPressed) private var pressed
+    let item: SunTzuTab
+    @Binding var pressedTab: SunTzuTab?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: pressed) { _, down in
+                if down { pressedTab = item }
+                else if pressedTab == item { pressedTab = nil }
+            }
+            .onDisappear { if pressedTab == item { pressedTab = nil } }
     }
 }
 
@@ -42,6 +69,7 @@ public struct SunTzuReadingPicker: View {
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var size
     @Binding private var selection: SunTzuReadingSection
+    @State private var selectionFeedback = false
     public init(selection: Binding<SunTzuReadingSection>) { _selection = selection }
 
     public var body: some View {
@@ -50,12 +78,17 @@ public struct SunTzuReadingPicker: View {
             : AnyLayout(HStackLayout(spacing: theme.metrics.gap))
         layout {
             ForEach(SunTzuReadingSection.allCases, id: \.self) { section in
-                Button { selection = section } label: {
+                Button {
+                    guard selection != section else { return }
+                    selection = section
+                    selectionFeedback.toggle()
+                } label: {
                     Text(section.title(locale)).frame(maxWidth: .infinity)
                 }
-                .buttonStyle(SunTzuKeyStyle(selected: section == selection))
+                .buttonStyle(SunTzuKeyStyle(.interlocking, selected: section == selection))
             }
         }
+        .sensoryFeedback(.selection, trigger: selectionFeedback)
     }
 }
 
@@ -108,19 +141,47 @@ private struct ArtworkStrip: View {
 @available(iOS 17, *)
 public struct SunTzuArtworkButtonStyle: ButtonStyle {
     @Environment(\.sunTzuTheme) private var theme
+    private let bookmarked: Bool?
 
-    public init() {}
+    public init(bookmarked: Bool? = nil) { self.bookmarked = bookmarked }
 
+    @ViewBuilder
     public func makeBody(configuration: Configuration) -> some View {
         let m = theme.metrics
-        return configuration.label
-            .font(theme.type.symbol(size: m.icon))
-            .foregroundStyle(theme.colors.ink)
-            .frame(width: m.hit, height: m.hit)
-            .background(theme.colors.paper.opacity(0.62), in: Circle())
-            .overlay { Circle().strokeBorder(.white.opacity(0.55), lineWidth: 1) }
-            .contentShape(Rectangle())
-            .opacity(configuration.isPressed ? theme.controls.contentPressedOpacity : 1)
+        if let bookmarked {
+            let down = configuration.isPressed
+            let inset = down || bookmarked
+            let travel = down ? m.pressDepth : (bookmarked ? theme.motion.bookmarkTravel : 0)
+            configuration.label
+                .font(theme.type.symbol(size: m.icon))
+                .foregroundStyle(bookmarked ? theme.card.vermilion : theme.colors.ink)
+                .contentTransition(.opacity)
+                .scaleEffect(down && !theme.reduceMotion ? 0.89 : 1)
+                .offset(y: theme.reduceMotion ? 0 : travel)
+                .frame(width: m.hit, height: m.hit)
+                .background {
+                    Circle().fill(theme.colors.paper.opacity(inset ? 0.86 : 0.62))
+                        .overlay {
+                            Circle().strokeBorder(theme.controls.shade.opacity(0.32), lineWidth: 1.5)
+                                .offset(y: 1).blur(radius: 1).clipShape(Circle())
+                                .opacity(inset && !theme.flat ? 1 : 0)
+                        }
+                        .shadow(color: theme.colors.contact.opacity(inset || theme.flat ? 0 : 1), radius: 2, y: 2)
+                }
+                .overlay { Circle().strokeBorder(.white.opacity(0.55), lineWidth: 1) }
+                .contentShape(Rectangle())
+                .animation(theme.spring(theme.motion.keyDownDuration), value: down)
+                .animation(theme.spring(theme.motion.snapDuration), value: bookmarked)
+        } else {
+            configuration.label
+                .font(theme.type.symbol(size: m.icon))
+                .foregroundStyle(theme.colors.ink)
+                .frame(width: m.hit, height: m.hit)
+                .background(theme.colors.paper.opacity(0.62), in: Circle())
+                .overlay { Circle().strokeBorder(.white.opacity(0.55), lineWidth: 1) }
+                .contentShape(Rectangle())
+                .opacity(configuration.isPressed ? theme.controls.contentPressedOpacity : 1)
+        }
     }
 }
 
@@ -264,15 +325,26 @@ public struct SunTzuTodayCard: View {
 }
 
 @available(iOS 17, *)
+public extension EnvironmentValues {
+    @Entry var sunTzuDayTransition: Namespace.ID? = nil
+}
+
+@available(iOS 17, *)
+public enum SunTzuDayAnchor: Hashable { case illustration, quote }
+
+@available(iOS 17, *)
 public struct SunTzuDetailCard<Reading: View>: View {
+    @Environment(\.sunTzuDayTransition) private var dayTransition
     @Environment(\.sunTzuTheme) private var theme
     @Environment(\.locale) private var locale
     @State private var contentTop: CGFloat = 0
+    @State private var releasedPull: CGFloat?
     @GestureState private var touching = false
     @State private var startedAtTop: Bool?
     @Binding private var selection: SunTzuReadingSection
     private let card: SunTzuCardContent
     private let comic: ComicPage?
+    private let pullClose: (() -> Void)?
     private let close: () -> Void
     private let source: () -> Void
     private let isSaved: Bool?
@@ -284,6 +356,7 @@ public struct SunTzuDetailCard<Reading: View>: View {
     public init(_ card: SunTzuCardContent, selection: Binding<SunTzuReadingSection>,
                 comic: ComicPage? = nil, showsReadingPicker: Bool = true,
                 isSaved: Bool? = nil, onToggleSave: (() -> Void)? = nil, onShare: (() -> Void)? = nil,
+                onPullClose: (() -> Void)? = nil,
                 onClose: @escaping () -> Void, onSource: @escaping () -> Void,
                 @ViewBuilder reading: @escaping (SunTzuReadingSection) -> Reading) {
         self.card = card
@@ -292,6 +365,7 @@ public struct SunTzuDetailCard<Reading: View>: View {
         self.isSaved = isSaved
         toggleSave = onToggleSave
         share = onShare
+        pullClose = onPullClose
         _selection = selection
         close = onClose
         source = onSource
@@ -300,9 +374,12 @@ public struct SunTzuDetailCard<Reading: View>: View {
 
     public var body: some View {
         let m = theme.metrics
-        let pull = theme.reduceMotion ? 0 : max(0, contentTop)
+        // The native scroll view still bounces back after release. Compensate inside it
+        // while the outer card stays at the release position for the host's exit.
+        let bounce = theme.reduceMotion ? 0 : max(0, contentTop)
+        let pull = releasedPull ?? bounce
         VStack(spacing: 0) {
-            readingScroll(pull: pull)
+            readingScroll(pull: bounce)
             if let comic {
                 ComicDetailLink(page: comic)
                     .padding(.horizontal, m.padding)
@@ -312,6 +389,8 @@ public struct SunTzuDetailCard<Reading: View>: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: m.cardRadius))
         .sunTzuSurface(.raised, radius: m.cardRadius)
+        .scaleEffect(dayTransition == nil ? 1 : 1 - min(1, pull / max(1, theme.motion.detailDismissThreshold)) * 0.025,
+                     anchor: .top)
         .offset(y: pull)
     }
 
@@ -319,7 +398,7 @@ public struct SunTzuDetailCard<Reading: View>: View {
         let m = theme.metrics
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                hero
+                hero.zIndex(1)
                 if showsReadingPicker {
                     SunTzuReadingPicker(selection: $selection)
                         .padding(.top, m.inset)
@@ -370,9 +449,14 @@ public struct SunTzuDetailCard<Reading: View>: View {
         .shadow(color: .black.opacity(0.7), radius: 2, y: 1)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, m.padding)
+        .modifier(DayMatch(id: .quote, namespace: dayTransition))
         .padding(.top, headroom)
         .padding(.bottom, m.padding)
-        .background { heroArtwork(headroom: headroom) }
+        .background {
+            heroArtwork(headroom: headroom)
+                .background(theme.colors.paper)
+                .modifier(DayMatch(id: .illustration, namespace: dayTransition))
+        }
         .overlay(alignment: .topTrailing) {
             HStack(spacing: m.small) {
                 if let share {
@@ -384,9 +468,8 @@ public struct SunTzuDetailCard<Reading: View>: View {
                 if let isSaved, let toggleSave {
                     Button(action: toggleSave) {
                         Image(systemName: isSaved ? theme.icons.saved : theme.icons.favorite)
-                            .foregroundStyle(isSaved ? theme.colors.premium : theme.colors.ink)
                     }
-                    .buttonStyle(SunTzuArtworkButtonStyle())
+                    .buttonStyle(SunTzuArtworkButtonStyle(bookmarked: isSaved))
                     .accessibilityIdentifier("reading.bookmark")
                     .accessibilityLabel(isSaved ? locale.calendarText("取消收藏", "Remove from saved") : locale.calendarText("收藏", "Save"))
                 }
@@ -394,6 +477,19 @@ public struct SunTzuDetailCard<Reading: View>: View {
             }
             .shadow(color: .white.opacity(0.75), radius: 1, y: 1)
             .padding(.top, m.gap).padding(.trailing, m.padding)
+        }
+    }
+
+    private struct DayMatch: ViewModifier {
+        let id: SunTzuDayAnchor
+        let namespace: Namespace.ID?
+        func body(content: Content) -> some View {
+            if let namespace {
+                content.matchedGeometryEffect(id: id, in: namespace,
+                                              properties: id == .quote ? .position : .frame)
+            } else {
+                content
+            }
         }
     }
 
@@ -436,7 +532,12 @@ public struct SunTzuDetailCard<Reading: View>: View {
                 let delta = value.translation
                 guard startedAtTop == true, theme.motion.axis(for: delta) == .vertical,
                       delta.height >= theme.motion.detailDismissThreshold else { return }
-                withAnimation(theme.spring(theme.motion.settleDuration)) { close() }
+                if let pullClose, !theme.reduceMotion {
+                    releasedPull = max(0, contentTop)
+                    pullClose()
+                } else {
+                    withAnimation(theme.spring(theme.motion.settleDuration)) { close() }
+                }
             }
     }
 

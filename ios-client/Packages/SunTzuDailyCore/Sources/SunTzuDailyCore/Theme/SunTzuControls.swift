@@ -113,7 +113,7 @@ public extension EnvironmentValues {
 
 @available(iOS 17, *)
 public struct SunTzuKeyStyle: ButtonStyle {
-    public enum Variant: Sendable { case standard, primary, card, content }
+    public enum Variant: Sendable { case standard, primary, card, content, interlocking }
     private let variant: Variant
     private let selected: Bool
     @Environment(\.sunTzuTheme) private var theme
@@ -171,37 +171,56 @@ struct SunTzuKeyFace: ViewModifier {
         let over = enabled && hovering && !pressed
         let ink = selected ? c.selected : (pressed || over ? c.accent : c.ink)
         let foreground = appearance.foreground ?? (variant == .primary ? c.onPrimary : ink)
-        let travel = pressed ? m.pressDepth : (over && !selected ? -theme.controls.hoverLift : 0)
+        let interlocking = variant == .interlocking
+        let latched = interlocking && selected
+        let travel = pressed ? m.pressDepth : (latched ? theme.controls.latchedDepth : 0)
+        let lift = over && !selected ? theme.controls.hoverLift : 0
+        let scale = pressed ? theme.controls.keyDownScale : (latched ? theme.controls.latchedScale : 1)
+        let keyAnimation = interlocking && !theme.reduceMotion
+            ? (pressed ? Animation.easeOut(duration: theme.motion.keyDownDuration) : theme.spring(theme.motion.selectionDuration))
+            : theme.spring(theme.motion.pressDuration)
         content
             .font(theme.type.action)
             .foregroundStyle(foreground)
             .tint(foreground)
             .frame(minWidth: m.hit, minHeight: m.hit)
+            .scaleEffect(interlocking && !theme.reduceMotion ? scale : 1)
+            .offset(y: interlocking && !theme.reduceMotion ? travel - lift : 0)
             .contentShape(Rectangle())
             .background { surface(over: over).accessibilityHidden(true) }
-            .offset(y: theme.reduceMotion ? 0 : travel)
+            .offset(y: interlocking || theme.reduceMotion ? 0 : travel - lift)
             .opacity(enabled ? 1 : c.disabledOpacity)
-            .animation(theme.spring(theme.motion.pressDuration), value: pressed)
+            .animation(keyAnimation, value: pressed)
+            .animation(theme.spring(theme.motion.selectionDuration), value: latched)
             .animation(theme.spring(theme.motion.pressDuration), value: over)
             .onHover { hovering = $0 }
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func surface(over: Bool) -> some View {
+    @ViewBuilder private func surface(over: Bool) -> some View {
         let k = theme.controls, c = theme.colors
-        let paper: Color
-        if pressed || (selected && (theme.highContrast || theme.flat)) {
-            paper = k.deepWell
+        let paper: Color = if pressed || (selected && (theme.highContrast || theme.flat)) {
+            k.deepWell
         } else if selected {
-            paper = over ? c.paper : k.well
+            over && variant != .interlocking ? c.paper : k.well
         } else {
-            paper = over && !theme.flat ? k.hover : c.paper
+            over && !theme.flat ? k.hover : c.paper
         }
         let radius = variant == .card ? theme.metrics.compactCardRadius : theme.metrics.keyRadius
-        return ControlSurface(
-            shape: RoundedRectangle(cornerRadius: radius, style: .continuous),
-            fill: appearance.background ?? (variant == .primary ? c.premium : paper), inset: selected, pressed: pressed, hovering: over
-        )
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let fill = appearance.background ?? (variant == .primary ? c.premium : paper)
+        if variant == .interlocking && !theme.flat {
+            // Fade the existing faces, keeping the paper color and the hit area fixed.
+            let down = selected || pressed
+            ZStack {
+                ControlSurface(shape: shape, fill: fill, hovering: over)
+                    .opacity(down ? 0 : 1)
+                ControlSurface(shape: shape, fill: fill, inset: true, pressed: pressed)
+                    .opacity(down ? 1 : 0)
+            }
+        } else {
+            ControlSurface(shape: shape, fill: fill, inset: selected, pressed: pressed, hovering: over)
+        }
     }
 }
 

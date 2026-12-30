@@ -15,6 +15,7 @@ struct RootTabView: View {
     @Environment(\.sunTzuTheme) private var theme
     @Environment(\.requestReview) private var requestReview
     @State private var selection: SunTzuTab = .today
+    @State private var pressedTab: SunTzuTab?
     @State private var showsYearbook = false
     // Keep the pushed collection when rotating between tab bar and sidebar layouts.
     @State private var settingsPath: [AppSettingsView.Destination] = []
@@ -171,7 +172,7 @@ struct RootTabView: View {
             tabPages(expandsPreview: sidebar)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             if !sidebar {
-                SunTzuTabBar(selection: $selection)
+                SunTzuTabBar(selection: $selection, pressedTab: $pressedTab)
                     .padding(.horizontal, theme.metrics.margin)
                     .padding(.bottom, theme.metrics.small)
             }
@@ -182,7 +183,7 @@ struct RootTabView: View {
 
     private var capsuleTabs: some View {
         ScrollView {
-            SunTzuTabBar(selection: $selection, vertical: true)
+            SunTzuTabBar(selection: $selection, vertical: true, pressedTab: $pressedTab)
                 .padding(.vertical, theme.metrics.gap)
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -223,7 +224,12 @@ struct RootTabView: View {
     // Keep the same five tab identities in both the bottom-bar and sidebar layouts.
     // Mount each expensive subtree on its first selection, then let TabView manage visibility.
     private func tabPages(expandsPreview: Bool) -> some View {
-        TabView(selection: $selection) {
+        let motion = theme.motion
+        let reduceMotion = theme.reduceMotion
+        let recess = !reduceMotion && pressedTab != nil && pressedTab != selection
+        let depthAnimation = recess ? Animation.easeOut(duration: motion.keyDownDuration)
+                                    : .smooth(duration: motion.tabReturnDuration)
+        return TabView(selection: $selection) {
             todayPage()
                 .tag(SunTzuTab.today).toolbar(.hidden, for: .tabBar)
             LazyTabPage(active: selection == .library) { ComicShelf() }
@@ -242,6 +248,17 @@ struct RootTabView: View {
             .tag(SunTzuTab.wallpaper).toolbar(.hidden, for: .tabBar)
             LazyTabPage(active: selection == .settings) { settingsPage }
                 .tag(SunTzuTab.settings).toolbar(.hidden, for: .tabBar)
+        }
+        // Only transform the viewport. Never animate a child's navigation or scroll state.
+        .animation(reduceMotion ? nil : depthAnimation) { page in
+            page.scaleEffect(recess ? motion.tabPressedScale : 1)
+                .opacity(recess ? motion.tabPressedOpacity : 1)
+        }
+        .keyframeAnimator(initialValue: 0.0, trigger: selection) { page, phase in
+            page.opacity(reduceMotion ? 1 : 1 - phase * (1 - motion.tabEntryOpacity))
+        } keyframes: { _ in
+            MoveKeyframe(1.0)
+            LinearKeyframe(0.0, duration: motion.tabReturnDuration, timingCurve: .easeOut)
         }
     }
 
@@ -1160,6 +1177,10 @@ private struct WallpaperWorkshopView: View {
                 }
                 let width = max(1, min(maximumWidth, (proxy.size.height - 28) * ratio))
                 let height = width / ratio
+                let step = width + theme.metrics.rowGap
+                let center = proxy.size.width / 2
+                let motion = theme.motion
+                let still = reduceMotion
                 trackScrollActivity(
                     ScrollView(.horizontal) {
                         LazyHStack(spacing: theme.metrics.rowGap) {
@@ -1167,7 +1188,21 @@ private struct WallpaperWorkshopView: View {
                                 trackAlignment(
                                     carouselCard(at: target, relativeIndex: target - position)
                                         .frame(width: width, height: height)
-                                        .sunTzuWallpaperShadow(),
+                                        .sunTzuWallpaperShadow()
+                                        .visualEffect { card, geometry in
+                                            // Only transform the rendered card. The scroll targets and
+                                            // preview image requests retain their original dimensions.
+                                            let x = geometry.frame(in: .named("wallpaper-scroll")).midX
+                                            let distance = still ? 0 : min(1, max(-1, (x - center) / step))
+                                            let depth = distance * distance * (3 - 2 * abs(distance))
+                                            let scale = 1 - (1 - motion.backingScale) * depth
+                                            return card
+                                                .scaleEffect(scale)
+                                                .rotation3DEffect(.degrees(Double(distance) * motion.swipeRotation),
+                                                                  axis: (x: 0, y: 1, z: 0), perspective: 0.35)
+                                                .offset(x: -distance * width * (1 - scale) / 2)
+                                                .brightness(-0.045 * depth)
+                                        },
                                     target: target, viewportWidth: proxy.size.width
                                 )
                                 .id(target)
@@ -1186,6 +1221,9 @@ private struct WallpaperWorkshopView: View {
                 )
                 .onChange(of: position, initial: true) { _, target in
                     if scrollTarget != target { scrollTarget = target }
+                }
+                .sensoryFeedback(.selection, trigger: selectedIndex) { _, _ in
+                    isActive && userScrollPending && isPreviewUnlocked(at: position)
                 }
                 .task(id: scrollTarget) {
                     // View-aligned scrolling can publish its final target after the idle phase.
@@ -1449,11 +1487,12 @@ private struct WallpaperWorkshopView: View {
                 } label: {
                     Text(candidate.title(locale: locale)).frame(maxWidth: .infinity)
                 }
-                .buttonStyle(SunTzuKeyStyle(selected: candidate == layout))
+                .buttonStyle(SunTzuKeyStyle(.interlocking, selected: candidate == layout))
             }
         }
         .padding(.horizontal, theme.metrics.padding)
         .frame(maxWidth: theme.metrics.maxCardWidth)
+        .sensoryFeedback(.selection, trigger: layout)
     }
 }
 
@@ -1465,6 +1504,7 @@ enum WallpaperLayout: String, CaseIterable, Identifiable {
 }
 
 private struct WallpaperPreview: View, Equatable {
+    @Environment(\.sunTzuTheme) private var theme
     @Environment(\.locale) private var locale
     @Environment(\.displayScale) private var displayScale
     static var screenAspectRatio: CGFloat {
@@ -1489,7 +1529,9 @@ private struct WallpaperPreview: View, Equatable {
             if let request = page.previewRequest(size: area.size, scale: scale) {
                 let nearby = neighbors.compactMap { $0.previewRequest(size: area.size, scale: scale) }
                 ArtworkImageView(request, neighbors: nearby, isActive: isActive, failureMessage: unavailable) { bitmap in
-                    ArtworkWallpaperCanvas(page: page, image: bitmap?.image, showsQuote: layout == .original)
+                    ArtworkWallpaperCanvas(page: page, image: bitmap?.image, showsQuote: layout == .original,
+                                           inscriptionTransition: theme.reduceMotion ? .identity :
+                                            .opacity.combined(with: .offset(y: theme.metrics.gap)))
                 }
             } else {
                 SunTzuStatusView(.error, message: unavailable)
@@ -1505,6 +1547,7 @@ struct CatalogDetailOverlay: View {
     var saved: Binding<SavedCards>? = nil
     var onSaveLimit: ((CatalogItem) -> Void)? = nil
     var onShared: (() -> Void)? = nil
+    var freezePullOnClose = false
     let close: () -> Void
     @Environment(\.sunTzuTheme) private var theme
 
@@ -1512,7 +1555,8 @@ struct CatalogDetailOverlay: View {
         ZStack {
             theme.colors.paper.ignoresSafeArea()
                 .onTapGesture(perform: close)
-            ReadingDetail(item: item, saved: saved, onSaveLimit: onSaveLimit, onShared: onShared, close: close)
+            ReadingDetail(item: item, saved: saved, onSaveLimit: onSaveLimit, onShared: onShared,
+                          onPullClose: freezePullOnClose ? close : nil, close: close)
                 .frame(maxWidth: theme.metrics.maxCardWidth)
                 .padding(theme.metrics.margin)
         }

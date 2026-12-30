@@ -29,6 +29,7 @@ public extension SunTzuTheme {
     }
 
     struct Card: Sendable {
+        public var vermilion = Color(red: 0.467, green: 0.06, blue: 0.035)
         public var quoteInk = Color(red: 1, green: 0.97, blue: 0.90)
         public var sourceInk = Color(red: 1, green: 0.87, blue: 0.68)
         public var lockBlur: CGFloat = 3

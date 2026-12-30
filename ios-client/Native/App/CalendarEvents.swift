@@ -89,8 +89,8 @@ enum SunTzuEntry: String {
             settings.text("永久解锁，自由查看任意年份与月份的完整年度册。",
                           "Unlock for life to browse every year and month in the Yearbook.")
         case .comicLibrary, .todayComic, .playbookComic, .yearbookComic, .favoritesComic:
-            settings.text("4 篇漫画完整免费，其余每篇均可试读第 1 章。永久解锁，畅读全部 49 篇 2,017 格全彩兵法画卷。",
-                          "4 comics are completely free, and Chapter 1 of every other comic is free to preview. Unlock all 49 full-color comics for life.")
+            settings.text("永久解锁，畅读全部 49 篇 2,017 格全彩兵法画卷。",
+                          "Unlock all 49 full-color comics for life.")
         case .favoritesLimit:
             settings.text("免费锦囊可藏 \(SavedCards.freeLimit) 策（已藏内容永不锁定）。永久解锁，开启无限典藏。",
                           "Free saves up to \(SavedCards.freeLimit) strategies forever. Unlock for life for unlimited saves.")

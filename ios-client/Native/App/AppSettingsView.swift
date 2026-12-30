@@ -1371,7 +1371,8 @@ struct LifetimePaywallView: View {
     }
 }
 
-private extension ToolbarContent {
+// Custom keys already draw a surface. Keep the system toolbar from adding a second one.
+extension ToolbarContent {
     @ToolbarContentBuilder
     func keyBackgroundOnly() -> some ToolbarContent {
         if #available(iOS 26, *) {

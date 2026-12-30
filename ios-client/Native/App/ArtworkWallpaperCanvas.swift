@@ -9,6 +9,7 @@ struct ArtworkWallpaperCanvas: View {
     let page: ArtworkPage
     let image: UIImage?
     var showsQuote = true
+    var inscriptionTransition: AnyTransition = .opacity
 
     var body: some View {
         GeometryReader { geometry in
@@ -18,7 +19,10 @@ struct ArtworkWallpaperCanvas: View {
                     .frame(width: geometry.size.width, height: geometry.size.height)
                     .clipped()
                     .overlay(alignment: .bottom) {
-                        if showsQuote { inscription(page.strategy, size: geometry.size) }
+                        if showsQuote {
+                            inscription(page.strategy, size: geometry.size)
+                                .transition(inscriptionTransition)
+                        }
                     }
             } else {
                 theme.wallpaper.canvas

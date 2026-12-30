@@ -112,6 +112,78 @@ private actor PlaybookSearch {
     }
 }
 
+// Resolve only the selected card's bounds, in the coordinate space of its overlay.
+// Nothing writes scroll geometry into view state.
+private struct PlaybookOrigin<Card>: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
+    }
+}
+
+private struct PlaybookReveal: Transition {
+    let origin: CGRect?
+    let radius: CGFloat
+
+    private struct Window: Shape {
+        let origin: CGRect
+        let radius: CGFloat
+        var progress: CGFloat
+        var animatableData: CGFloat {
+            get { progress }
+            set { progress = newValue }
+        }
+
+        func path(in rect: CGRect) -> Path {
+            let t = min(1, max(0, progress))
+            let bounds = CGRect(x: origin.minX * (1 - t), y: origin.minY * (1 - t),
+                                width: origin.width + (rect.width - origin.width) * t,
+                                height: origin.height + (rect.height - origin.height) * t)
+            return RoundedRectangle(cornerRadius: radius * (1 - t), style: .continuous).path(in: bounds)
+        }
+    }
+
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        if let origin, !origin.isEmpty {
+            // Reveal the final layout instead of resizing the scroll view and reflowing text.
+            content
+                .clipShape(Window(origin: origin, radius: radius, progress: phase.isIdentity ? 1 : 0))
+                .opacity(phase.isIdentity ? 1 : 0)
+        } else {
+            content.opacity(phase.isIdentity ? 1 : 0)
+        }
+    }
+}
+
+private struct PlaybookCardStyle: ButtonStyle {
+    @Environment(\.sunTzuTheme) private var theme
+    var tint: Color? = nil
+
+    func makeBody(configuration: Configuration) -> some View {
+        let m = theme.metrics, k = theme.controls, c = theme.colors
+        let down = configuration.isPressed
+        let shape = RoundedRectangle(cornerRadius: tint == nil ? m.compactCardRadius : m.keyRadius, style: .continuous)
+        let lift = down ? m.pressDepth : k.lift
+        let animation = down ? Animation.easeOut(duration: theme.motion.keyDownDuration)
+                             : .spring(duration: theme.motion.snapDuration, bounce: theme.motion.bounce)
+        return configuration.label
+            .background {
+                shape.fill(tint ?? c.paper)
+                    .shadow(color: theme.flat ? .clear : c.highlight, radius: k.blur, x: -lift, y: -lift)
+                    .shadow(color: theme.flat ? .clear : c.contact, radius: k.blur, x: lift, y: lift)
+            }
+            .overlay {
+                shape.fill(down ? c.ink.opacity(0.05) : .clear)
+                    .strokeBorder(theme.highContrast ? c.secondary : c.highlight.opacity(0.45), lineWidth: m.stroke)
+                    .allowsHitTesting(false)
+            }
+            .scaleEffect(down && !theme.reduceMotion ? k.latchedScale : 1)
+            .offset(y: down && !theme.reduceMotion ? m.pressDepth : 0)
+            .animation(theme.reduceMotion ? nil : animation, value: down)
+            .contentShape(shape)
+    }
+}
+
 struct StrategySearchView: View {
     @FocusState private var searching: Bool
     @Environment(\.sunTzuTheme) private var theme
@@ -181,38 +253,38 @@ struct StrategySearchView: View {
             VStack(spacing: 0) {
                 searchField
                 resultsSummary(count: matches?.count, total: items.count)
-                if topicsIndex == nil || failedSearch == request {
-                    SunTzuStatusView(.error, message: settings.text("加载失败", "Load failed"))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if atHome, let topicsIndex {
+                if let topicsIndex {
                     topics(topicsIndex.counts(year: year))
-                } else if !atHome, let matches {
-                    resultsList(matches)
+                        .allowsHitTesting(atHome)
+                        .accessibilityHidden(!atHome)
+                        .overlayPreferenceValue(PlaybookOrigin<StrategyScenario>.self) { anchor in
+                            GeometryReader { proxy in
+                                if !atHome {
+                                    searchResults(matches, failed: failedSearch == request)
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                        .background(theme.colors.paper)
+                                        .transition(reveal(anchor, in: proxy, radius: theme.metrics.keyRadius))
+                                }
+                            }
+                            .animation(revealAnimation, value: selectedScenario)
+                        }
                 } else {
-                    SunTzuProgress().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    searchResults(nil, failed: true)
                 }
             }
-            if let selectedItem {
-                CatalogDetailOverlay(
-                    item: selectedItem,
-                    saved: savedCards,
-                    onSaveLimit: { target in
-                        pendingSaveItem = target
-                        paywallSource = .favoritesLimit
-                        showsPaywall = true
-                    },
-                    onShared: { onReviewOpportunity?() },
-                    close: {
-                        self.selectedItem = nil
-                        onReviewOpportunity?()
-                    }
-                )
-                .calendarScreen("search_reading_detail")
-                .transition(.opacity)
-                .zIndex(4)
-            }
+            .allowsHitTesting(selectedItem == nil)
+            .accessibilityHidden(selectedItem != nil)
         }
-        .animation(theme.reduceMotion ? nil : .easeInOut(duration: theme.motion.snapDuration), value: selectedItem?.id)
+        .overlayPreferenceValue(PlaybookOrigin<CatalogItem>.self) { anchor in
+            GeometryReader { proxy in
+                if let selectedItem {
+                    detail(selectedItem)
+                        .transition(reveal(anchor, in: proxy, radius: theme.metrics.compactCardRadius))
+                }
+            }
+            .animation(revealAnimation, value: selectedItem?.id)
+        }
+        .sensoryFeedback(.selection, trigger: selectedScenario) { _, next in next != nil }
         .task(id: isActive ? request : nil) {
             failedSearch = nil
             guard isActive, !request.text.isEmpty else { return }
@@ -243,6 +315,47 @@ struct StrategySearchView: View {
         .fullScreenCover(isPresented: $showsPaywall, onDismiss: finishPaywall) {
             NavigationStack { LifetimePaywallView(entry: paywallSource) }
         }
+    }
+
+    private var revealAnimation: Animation? {
+        theme.reduceMotion || !isActive ? nil : .smooth(duration: theme.motion.settleDuration)
+    }
+
+    private func reveal(_ anchor: Anchor<CGRect>?, in proxy: GeometryProxy, radius: CGFloat) -> PlaybookReveal {
+        let bounds = CGRect(origin: .zero, size: proxy.size)
+        let origin = anchor.map { bounds.intersection(proxy[$0]) }
+        return PlaybookReveal(origin: theme.reduceMotion ? nil : origin, radius: radius)
+    }
+
+    @ViewBuilder
+    private func searchResults(_ matches: [CatalogItem]?, failed: Bool) -> some View {
+        if failed {
+            SunTzuStatusView(.error, message: settings.text("加载失败", "Load failed"))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let matches {
+            resultsList(matches)
+        } else {
+            SunTzuProgress().frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func detail(_ selectedItem: CatalogItem) -> some View {
+        CatalogDetailOverlay(
+            item: selectedItem,
+            saved: savedCards,
+            onSaveLimit: { target in
+                pendingSaveItem = target
+                paywallSource = .favoritesLimit
+                showsPaywall = true
+            },
+            onShared: { onReviewOpportunity?() },
+            freezePullOnClose: true,
+            close: {
+                self.selectedItem = nil
+                onReviewOpportunity?()
+            }
+        )
+        .calendarScreen("search_reading_detail")
     }
 
     private var searchField: some View {
@@ -311,6 +424,7 @@ struct StrategySearchView: View {
                 }
             }
             .padding(.horizontal, theme.metrics.inset)
+            .padding(.top, theme.metrics.small)
             .padding(.bottom, theme.metrics.gap)
         }
         .scrollDismissesKeyboard(.interactively)
@@ -375,7 +489,10 @@ struct StrategySearchView: View {
             .clipShape(RoundedRectangle(cornerRadius: theme.metrics.keyRadius, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(SunTzuKeyStyle(.content))
+        .buttonStyle(PlaybookCardStyle(tint: tint))
+        .anchorPreference(key: PlaybookOrigin<StrategyScenario>.self, value: .bounds) {
+            selectedScenario == scenario ? $0 : nil
+        }
         .accessibilityIdentifier("playbook.topic." + scenario.rawValue)
     }
 
@@ -506,7 +623,10 @@ struct StrategySearchView: View {
             .padding(theme.metrics.inset)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(SunTzuKeyStyle(.card))
+        .buttonStyle(PlaybookCardStyle())
+        .anchorPreference(key: PlaybookOrigin<CatalogItem>.self, value: .bounds) {
+            selectedItem?.id == item.id ? $0 : nil
+        }
         .accessibilityIdentifier("playbook.result." + item.page.id)
         .accessibilityHint(unlocked ? "" : settings.text("查看解锁选项", "View unlock options"))
         .multilineTextAlignment(.leading)

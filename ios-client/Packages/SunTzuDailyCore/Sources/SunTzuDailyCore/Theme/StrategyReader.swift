@@ -194,6 +194,7 @@ private struct ComicTarget: Identifiable, Equatable, Sendable {
     let entry: ComicEntryPoint
     var start: String? = nil
     var requiresFullChapter: Bool = false
+    var shelfSource: Namespace.ID? = nil
     var id: ComicChapter { chapter }
 
     func accessLevel(hasFullAccess: Bool) -> ComicAccessLevel {
@@ -250,13 +251,18 @@ private struct ComicPresentation<Paywall: View>: ViewModifier {
             }
             .fullScreenCover(isPresented: $showsPaywall, onDismiss: finishPaywall, content: paywall)
             .fullScreenCover(item: $reading) { target in
-                StrategyReader(
+                let reader = StrategyReader(
                     chapter: target.chapter,
                     start: target.start,
                     hasFullAccess: hasFullAccess,
                     onChapterCompleted: onChapterCompleted,
                     paywall: paywall
                 )
+                if #available(iOS 18, *), let source = target.shelfSource {
+                    reader.navigationTransition(.zoom(sourceID: target.chapter, in: source))
+                } else {
+                    reader
+                }
             }
             .onChange(of: hasFullAccess()) { _, owns in
                 if let reading, !reading.allowsReading(hasFullAccess: owns) { self.reading = nil }
@@ -274,6 +280,8 @@ private struct ComicPresentation<Paywall: View>: ViewModifier {
 public struct ComicShelf: View {
     @Environment(\.sunTzuTheme) private var theme
     @Environment(\.locale) private var locale
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Namespace private var covers
 
     @State private var book: ComicBook = .artOfWar
     @State private var completedIDs: Set<String> = []
@@ -309,7 +317,18 @@ public struct ComicShelf: View {
                 SunTzuStatusView(.error, message: locale.calendarText("漫画未能加载", "Comics unavailable"))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                shelf(chapters).id(book)
+                // Move just the incoming viewport. Don't keep two illustrated shelves alive.
+                let motion = theme.motion
+                let fromRight = (book == .stratagems) == (layoutDirection == .leftToRight)
+                let travel = fromRight ? motion.entranceOffset : -motion.entranceOffset
+                ZStack {
+                    shelf(chapters)
+                        .id(book)
+                        .transition(.asymmetric(insertion: .offset(x: travel).combined(with: .scale(scale: motion.entranceScale, anchor: .top)),
+                                                removal: .identity))
+                }
+                .animation(theme.reduceMotion ? nil : .easeOut(duration: motion.snapDuration), value: book)
+                .clipped()
             }
         }
         .background(theme.colors.paper.ignoresSafeArea())
@@ -356,15 +375,27 @@ public struct ComicShelf: View {
         let m = theme.metrics
         return HStack(spacing: m.gap) {
             ForEach(ComicBook.allCases, id: \.self) { option in
-                Button { book = option } label: {
+                Button {
+                    guard book != option else { return }
+                    book = option
+                } label: {
                     Text(option.tabTitle(locale)).frame(maxWidth: .infinity)
                 }
-                .buttonStyle(SunTzuKeyStyle(selected: option == book))
+                .buttonStyle(SunTzuKeyStyle(.interlocking, selected: option == book))
                 .accessibilityIdentifier("library." + option.rawValue)
             }
         }
         .frame(maxWidth: m.contentWidth)
         .padding(.horizontal, m.margin)
+        .sensoryFeedback(.selection, trigger: book)
+    }
+
+    private func volume(_ chapter: ComicChapter, previewOnly: Bool) -> some View {
+        let source = theme.reduceMotion ? nil : covers
+        return ComicVolume(chapter: chapter, previewOnly: previewOnly, completed: completedIDs.contains(chapter.rawValue)) {
+            request.wrappedValue = ComicTarget(chapter: chapter, entry: .library, shelfSource: source)
+        }
+        .buttonStyle(ComicVolumeStyle(chapter: chapter, source: source))
     }
 
     private func shelf(_ chapters: [ComicChapter]) -> some View {
@@ -378,10 +409,7 @@ public struct ComicShelf: View {
                     ForEach(chapters) { chapter in
                         VStack(spacing: m.inset) {
                             let previewOnly = isPreviewOnly(chapter)
-                            let completed = completedIDs.contains(chapter.rawValue)
-                            ComicVolume(chapter: chapter, previewOnly: previewOnly, completed: completed) {
-                                request.wrappedValue = ComicTarget(chapter: chapter, entry: .library)
-                            }
+                            volume(chapter, previewOnly: previewOnly)
                             if !isPad && wide { ComicDirectory(chapter: chapter, previewOnly: previewOnly) }
                         }
                     }
@@ -512,6 +540,59 @@ private struct ComicDirectory: View {
 }
 
 @available(iOS 17, *)
+private struct ComicVolumeStyle: ButtonStyle {
+    let chapter: ComicChapter
+    let source: Namespace.ID?
+    @Environment(\.sunTzuTheme) private var theme
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let k = theme.controls, c = theme.colors, m = theme.metrics
+        let shape = RoundedRectangle(cornerRadius: m.compactCardRadius, style: .continuous)
+        let down = configuration.isPressed
+        let over = enabled && hovering && !down
+        let depth = down ? m.pressDepth : (over ? -k.hoverLift : 0)
+        let lift = max(0, k.lift - depth)
+        let shade = theme.highContrast ? k.contrastShade : k.shade.opacity(k.shadowOpacity)
+        let animation = down ? Animation.easeOut(duration: theme.motion.keyDownDuration)
+                             : theme.spring(theme.motion.snapDuration)
+        let cover = configuration.label
+            .font(theme.type.action)
+            .foregroundStyle(c.ink)
+            .background {
+                // The cover travels down to meet the fixed edge of the pages.
+                shape.fill(down ? k.well : (over ? k.hover : c.paper))
+            }
+            .offset(y: theme.reduceMotion ? 0 : depth)
+        return Group {
+            // Only the face is clipped for the zoom. Keep the page edge and shadows outside.
+            if #available(iOS 18, *), let source {
+                cover.matchedTransitionSource(id: chapter, in: source) {
+                    $0.clipShape(.rect(cornerRadius: m.compactCardRadius))
+                }
+            } else {
+                cover
+            }
+        }
+            .background {
+                if !theme.flat {
+                    shape.fill(c.separator)
+                        .offset(y: m.pressDepth)
+                        .shadow(color: c.highlight.opacity(k.lightOpacity), radius: k.blur, x: -lift, y: -lift)
+                        .shadow(color: shade, radius: k.blur, x: lift, y: lift)
+                }
+            }
+            .scaleEffect(down && !theme.reduceMotion ? k.latchedScale : 1)
+            .animation(theme.reduceMotion ? nil : animation, value: down)
+            .animation(theme.spring(theme.motion.pressDuration), value: over)
+            .opacity(enabled ? 1 : c.disabledOpacity)
+            .contentShape(shape)
+            .onHover { hovering = $0 }
+    }
+}
+
+@available(iOS 17, *)
 private struct ComicVolume: View {
     @Environment(\.sunTzuTheme) private var theme
     @Environment(\.locale) private var locale
@@ -628,7 +709,6 @@ private struct ComicVolume: View {
             .padding(m.fine)
             .multilineTextAlignment(.leading)
         }
-        .buttonStyle(SunTzuKeyStyle(.card))
         .accessibilityValue(completed
                             ? locale.calendarText("已完读", "Read")
                             : (previewOnly ? locale.calendarText("可试读第 1 章", "Chapter 1 preview available") : ""))
