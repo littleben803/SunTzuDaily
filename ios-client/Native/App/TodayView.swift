@@ -294,32 +294,10 @@ struct TodayView: View {
     @State private var showSource = false
     @State private var reviewTrigger = 0
 
-    private var isAtFreeBoundary: Bool {
-        guard !settings.hasFullAccess, detail == nil,
-              let previousDay = dateAccess.date(byAddingDays: -1, to: selectedDate) else { return false }
-        return !dateAccess.allows(previousDay, hasFullAccess: false)
-    }
-
     var body: some View {
         GeometryReader { viewport in
             cards(viewport: viewport.size)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .overlay(alignment: .bottom) {
-            if isAtFreeBoundary {
-                Text(locale.calendarText("已至近 3 日免费边界 · 再向左滑解锁全年 366 策",
-                                         "End of 3-day free window · Swipe left for all 366"))
-                    .font(theme.type.label)
-                    .foregroundStyle(theme.colors.accent)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(theme.colors.paper.opacity(0.92), in: Capsule())
-                    .overlay { Capsule().strokeBorder(theme.colors.accent.opacity(0.25), lineWidth: 0.8) }
-                    .padding(.horizontal, theme.metrics.padding)
-                    .padding(.bottom, theme.metrics.gap)
-                    .transition(.opacity)
-                    .allowsHitTesting(false)
-            }
         }
         .onChange(of: reviewTriggerSignal) { _, _ in
             reviewTrigger += 1
